@@ -1,0 +1,141 @@
+name: CI/CD — UMC Keuangan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  php-ci:
+    name: PHP Lint & Security Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          coverage: none
+
+      - name: PHP syntax lint
+        run: |
+          find src tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Run unit & security tests
+        run: php tests/security_test.php
+
+  docker-smoke-test:
+    name: Docker Build & E2E Smoke Test
+    runs-on: ubuntu-latest
+    needs: php-ci
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose config
+        run: docker compose config -q
+
+      - name: Build and start containers
+        env:
+          APP_PORT: 8080
+          DB_NAME: db_umc_keuangan
+          DB_USER: umc_ci_user
+          DB_PASS: umc_ci_password_123
+          MYSQL_ROOT_PASSWORD: umc_ci_root_password_123
+        run: docker compose up -d --build
+
+      - name: Wait for application healthcheck
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/health.php | grep -q '"status":"ok"'; then
+              echo "Application is healthy!"
+              exit 0
+            fi
+            echo "Waiting for app & database... (${i}/30)"
+            sleep 3
+          done
+          docker compose logs
+          exit 1
+
+      - name: Run E2E HTTP smoke tests
+        run: bash tests/smoke_test.sh http://127.0.0.1:8080
+
+      - name: Print logs on failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Tear down containers
+        if: always()
+        run: docker compose down -v
+
+  publish-image:
+    name: Publish Docker Image to GHCR
+    runs-on: ubuntu-latest
+    needs: docker-smoke-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest
+            type=sha,prefix=sha-
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to Production Server (Optional)
+    runs-on: ubuntu-latest
+    needs: publish-image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          script: |
+            set -e
+            cd ${{ secrets.DEPLOY_PATH }}
+            git pull origin main
+            docker compose pull || true
+            docker compose up -d --build --remove-orphans

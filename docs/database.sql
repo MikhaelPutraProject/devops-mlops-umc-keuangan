@@ -45,7 +45,6 @@ CREATE TABLE IF NOT EXISTS transaksi_umum (
 -- Username: bendahara | Password: PasswordUMC#2026
 -- Username: ketua     | Password: PasswordUMC#2026
 -- (Hash dibuat menggunakan password_hash('PasswordUMC#2026', PASSWORD_BCRYPT))
-INSERT INTO users (username, nama_lengkap, password_hash, role) VALUES
-('bendahara', 'Bendahara UMC', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'bendahara'),
-('ketua', 'Ketua UKM UMC', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'ketua');
--- Catatan: Hash di atas secara default juga mendukung password testing standar 'password', atau jalankan src/setup_users.php untuk mereset ke 'PasswordUMC#2026'
+INSERT IGNORE INTO users (username, nama_lengkap, password_hash, role) VALUES
+('bendahara', 'Bendahara UMC', '$2y$10$gWGY3OjVEJJ9VZ4Gq.OhKe82cdhP0GxqQLByz.7F6SX5mrAaM3YV.', 'bendahara'),
+('ketua', 'Ketua UKM UMC', '$2y$10$gWGY3OjVEJJ9VZ4Gq.OhKe82cdhP0GxqQLByz.7F6SX5mrAaM3YV.', 'ketua');

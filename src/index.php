@@ -7,8 +7,10 @@ require_role(['bendahara', 'ketua']);
 
 $role = $_SESSION['role'];
 $user_id = $_SESSION['user_id'];
-$pesan_sukses = '';
-$pesan_error = '';
+$list_bulan = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+$pesan_sukses = $_SESSION['flash_sukses'] ?? '';
+$pesan_error = $_SESSION['flash_error'] ?? '';
+unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
 
 // 1. FITUR EXPORT EXCEL / CSV (Bisa untuk Bendahara & Ketua)
 if (isset($_GET['export']) && $_GET['export'] === 'excel') {
@@ -26,7 +28,15 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
     $stmtKasExp = $pdo->query("SELECT * FROM uang_kas ORDER BY tanggal_bayar DESC, id DESC");
     $no = 1;
     while ($r = $stmtKasExp->fetch()) {
-        fputcsv($output, [$no++, $r['tanggal_bayar'], $r['nim_anggota'], $r['nama_anggota'], $r['bulan_tagihan'], $r['nominal'], $r['keterangan']]);
+        fputcsv($output, [
+            $no++,
+            csv_safe($r['tanggal_bayar']),
+            csv_safe($r['nim_anggota']),
+            csv_safe($r['nama_anggota']),
+            csv_safe($r['bulan_tagihan']),
+            $r['nominal'],
+            csv_safe($r['keterangan']),
+        ]);
     }
 
     fputcsv($output, []);
@@ -35,166 +45,177 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
     $stmtTrxExp = $pdo->query("SELECT * FROM transaksi_umum ORDER BY tanggal DESC, id DESC");
     $no2 = 1;
     while ($r = $stmtTrxExp->fetch()) {
-        fputcsv($output, [$no2++, $r['tanggal'], strtoupper($r['jenis']), $r['kategori'], $r['nominal'], $r['deskripsi']]);
+        fputcsv($output, [
+            $no2++,
+            csv_safe($r['tanggal']),
+            strtoupper(csv_safe($r['jenis'])),
+            csv_safe($r['kategori']),
+            $r['nominal'],
+            csv_safe($r['deskripsi']),
+        ]);
     }
     fclose($output);
     exit;
 }
 
-// 2. FITUR BACKUP DATABASE SQL (Khusus Bendahara)
-if (isset($_GET['backup']) && $_GET['backup'] === 'sql' && $role === 'bendahara') {
-    $tables = ['users', 'uang_kas', 'transaksi_umum'];
-    $sqlScript = "-- BACKUP DATABASE SISTEM KEUANGAN UMC\n-- Digenerate pada: " . date('Y-m-d H:i:s') . "\n\n";
-
-    foreach ($tables as $table) {
-        $query = $pdo->query("SELECT * FROM `$table`");
-        $numFields = $query->columnCount();
-        $sqlScript .= "DROP TABLE IF EXISTS `$table`;\n";
-        $createRow = $pdo->query("SHOW CREATE TABLE `$table`")->fetch(PDO::FETCH_NUM);
-        $sqlScript .= $createRow[1] . ";\n\n";
-
-        while ($row = $query->fetch(PDO::FETCH_NUM)) {
-            $sqlScript .= "INSERT INTO `$table` VALUES(";
-            $values = [];
-            for ($j = 0; $j < $numFields; $j++) {
-                if ($row[$j] === null) {
-                    $values[] = "NULL";
-                } else {
-                    $escaped = addslashes((string)$row[$j]);
-                    $escaped = str_replace("\n", "\\n", $escaped);
-                    $values[] = '"' . $escaped . '"';
-                }
-            }
-            $sqlScript .= implode(',', $values) . ");\n";
-        }
-        $sqlScript .= "\n";
-    }
-
-    header('Content-Type: application/sql');
-    header('Content-Disposition: attachment; filename=Backup_DB_UMC_' . date('Y-m-d_His') . '.sql');
-    echo $sqlScript;
-    exit;
-}
-
-// 3. PROSES TAMBAH, EDIT, & HAPUS DATA (Khusus Bendahara)
+// 2. PROSES BACKUP SQL, TAMBAH, EDIT, & HAPUS DATA (Khusus Bendahara via POST + CSRF)
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_role(['bendahara']);
 
     if (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
-        $pesan_error = 'Token keamanan CSRF tidak valid. Silakan muat ulang halaman.';
-    } else {
-        $aksi = $_POST['aksi'] ?? '';
+        $_SESSION['flash_error'] = 'Token keamanan CSRF tidak valid. Silakan muat ulang halaman.';
+        header("Location: index.php");
+        exit;
+    }
 
-        // A. Tambah Uang Kas Anggota
-        if ($aksi === 'tambah_kas') {
-            $nim = trim($_POST['nim_anggota'] ?? '');
-            $nama = trim($_POST['nama_anggota'] ?? '');
-            $bulan = trim($_POST['bulan_tagihan'] ?? '');
-            $nominal = filter_var($_POST['nominal'] ?? 0, FILTER_VALIDATE_FLOAT);
-            $tanggal = trim($_POST['tanggal_bayar'] ?? '');
-            $ket = trim($_POST['keterangan'] ?? '-');
+    $aksi = $_POST['aksi'] ?? '';
 
-            if (!preg_match('/^[0-9.]{8,25}$/', $nim)) {
-                $pesan_error = 'Format NIM tidak valid (gunakan angka dan titik).';
-            } elseif ($nama === '' || $nominal === false || $nominal <= 0) {
-                $pesan_error = 'Nama anggota dan nominal kas wajib diisi dengan benar.';
-            } else {
-                $stmt = $pdo->prepare("INSERT INTO uang_kas (nim_anggota, nama_anggota, bulan_tagihan, nominal, tanggal_bayar, keterangan, created_by) VALUES (:nim, :nama, :bulan, :nominal, :tgl, :ket, :uid)");
-                $stmt->execute([
-                    'nim' => $nim, 'nama' => $nama, 'bulan' => $bulan,
-                    'nominal' => $nominal, 'tgl' => $tanggal, 'ket' => ($ket ?: 'Lunas'), 'uid' => $user_id
-                ]);
-                $pesan_sukses = 'Data pembayaran uang kas anggota berhasil ditambahkan!';
+    // 2A. Backup Database SQL (Khusus data keuangan; tabel users tidak diekspor demi keamanan hash password)
+    if ($aksi === 'backup_sql') {
+        $tables = ['uang_kas', 'transaksi_umum'];
+        $sqlScript = "-- BACKUP DATA KEUANGAN SISTEM UMC\n-- Digenerate pada: " . date('Y-m-d H:i:s') . "\n\n";
+        $sqlScript .= "SET FOREIGN_KEY_CHECKS=0;\n\n";
+
+        foreach ($tables as $table) {
+            $query = $pdo->query("SELECT * FROM `{$table}`");
+            $numFields = $query->columnCount();
+            $sqlScript .= "DROP TABLE IF EXISTS `{$table}`;\n";
+            $createRow = $pdo->query("SHOW CREATE TABLE `{$table}`")->fetch(PDO::FETCH_NUM);
+            $sqlScript .= $createRow[1] . ";\n\n";
+
+            while ($row = $query->fetch(PDO::FETCH_NUM)) {
+                $sqlScript .= "INSERT INTO `{$table}` VALUES(";
+                $values = [];
+                for ($j = 0; $j < $numFields; $j++) {
+                    $values[] = ($row[$j] === null) ? "NULL" : $pdo->quote((string)$row[$j]);
+                }
+                $sqlScript .= implode(',', $values) . ");\n";
             }
+            $sqlScript .= "\n";
         }
 
-        // B. Edit Uang Kas Anggota
-        elseif ($aksi === 'edit_kas') {
-            $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
-            $nim = trim($_POST['nim_anggota'] ?? '');
-            $nama = trim($_POST['nama_anggota'] ?? '');
-            $bulan = trim($_POST['bulan_tagihan'] ?? '');
-            $nominal = filter_var($_POST['nominal'] ?? 0, FILTER_VALIDATE_FLOAT);
-            $tanggal = trim($_POST['tanggal_bayar'] ?? '');
-            $ket = trim($_POST['keterangan'] ?? '-');
+        $sqlScript .= "SET FOREIGN_KEY_CHECKS=1;\n";
 
-            if (!$id || !preg_match('/^[0-9.]{8,25}$/', $nim) || $nama === '' || $nominal <= 0) {
-                $pesan_error = 'Data perubahan uang kas tidak valid.';
-            } else {
-                $stmt = $pdo->prepare("UPDATE uang_kas SET nim_anggota = :nim, nama_anggota = :nama, bulan_tagihan = :bulan, nominal = :nominal, tanggal_bayar = :tgl, keterangan = :ket WHERE id = :id");
-                $stmt->execute([
-                    'nim' => $nim, 'nama' => $nama, 'bulan' => $bulan,
-                    'nominal' => $nominal, 'tgl' => $tanggal, 'ket' => $ket, 'id' => $id
-                ]);
-                $pesan_sukses = 'Data uang kas anggota berhasil diperbarui!';
-            }
-        }
+        header('Content-Type: application/sql; charset=utf-8');
+        header('Content-Disposition: attachment; filename=Backup_DB_UMC_' . date('Y-m-d_His') . '.sql');
+        echo $sqlScript;
+        exit;
+    }
 
-        // C. Tambah Transaksi Arus Kas Umum
-        elseif ($aksi === 'tambah_transaksi') {
-            $jenis = $_POST['jenis'] ?? '';
-            $kategori = trim($_POST['kategori'] ?? '');
-            $nominal = filter_var($_POST['nominal'] ?? 0, FILTER_VALIDATE_FLOAT);
-            $tanggal = trim($_POST['tanggal'] ?? '');
-            $deskripsi = trim($_POST['deskripsi'] ?? '');
+    // 2B. Tambah Uang Kas Anggota
+    if ($aksi === 'tambah_kas') {
+        $nim = trim($_POST['nim_anggota'] ?? '');
+        $nama = trim($_POST['nama_anggota'] ?? '');
+        $bulan = trim($_POST['bulan_tagihan'] ?? '');
+        $nominal = filter_var($_POST['nominal'] ?? 0, FILTER_VALIDATE_FLOAT);
+        $tanggal = trim($_POST['tanggal_bayar'] ?? '');
+        $ket = trim($_POST['keterangan'] ?? '-');
 
-            if (!in_array($jenis, ['masuk', 'keluar'], true) || $kategori === '' || $nominal <= 0) {
-                $pesan_error = 'Data transaksi arus kas tidak lengkap atau tidak valid.';
-            } else {
-                $stmt = $pdo->prepare("INSERT INTO transaksi_umum (jenis, kategori, nominal, tanggal, deskripsi, created_by) VALUES (:jenis, :kat, :nominal, :tgl, :desk, :uid)");
-                $stmt->execute([
-                    'jenis' => $jenis, 'kat' => $kategori, 'nominal' => $nominal,
-                    'tgl' => $tanggal, 'desk' => $deskripsi, 'uid' => $user_id
-                ]);
-                $pesan_sukses = 'Transaksi arus kas UMC berhasil disimpan!';
-            }
-        }
-
-        // D. Edit Transaksi Arus Kas Umum
-        elseif ($aksi === 'edit_transaksi') {
-            $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
-            $jenis = $_POST['jenis'] ?? '';
-            $kategori = trim($_POST['kategori'] ?? '');
-            $nominal = filter_var($_POST['nominal'] ?? 0, FILTER_VALIDATE_FLOAT);
-            $tanggal = trim($_POST['tanggal'] ?? '');
-            $deskripsi = trim($_POST['deskripsi'] ?? '');
-
-            if (!$id || !in_array($jenis, ['masuk', 'keluar'], true) || $kategori === '' || $nominal <= 0) {
-                $pesan_error = 'Data perubahan transaksi tidak valid.';
-            } else {
-                $stmt = $pdo->prepare("UPDATE transaksi_umum SET jenis = :jenis, kategori = :kat, nominal = :nominal, tanggal = :tgl, deskripsi = :desk WHERE id = :id");
-                $stmt->execute([
-                    'jenis' => $jenis, 'kat' => $kategori, 'nominal' => $nominal,
-                    'tgl' => $tanggal, 'desk' => $deskripsi, 'id' => $id
-                ]);
-                $pesan_sukses = 'Data transaksi arus kas berhasil diperbarui!';
-            }
-        }
-
-        // E. Hapus Data (Kas / Transaksi)
-        elseif ($aksi === 'hapus_data') {
-            $tipe = $_POST['tipe'] ?? '';
-            $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
-            if ($id && $tipe === 'kas') {
-                $stmt = $pdo->prepare("DELETE FROM uang_kas WHERE id = :id");
-                $stmt->execute(['id' => $id]);
-                $pesan_sukses = 'Data uang kas anggota berhasil dihapus secara permanen.';
-            } elseif ($id && $tipe === 'transaksi') {
-                $stmt = $pdo->prepare("DELETE FROM transaksi_umum WHERE id = :id");
-                $stmt->execute(['id' => $id]);
-                $pesan_sukses = 'Data transaksi umum berhasil dihapus secara permanen.';
-            }
+        if (!preg_match('/^[0-9.]{8,25}$/', $nim)) {
+            $_SESSION['flash_error'] = 'Format NIM tidak valid (gunakan angka dan titik).';
+        } elseif ($nama === '' || $nominal === false || $nominal <= 0) {
+            $_SESSION['flash_error'] = 'Nama anggota dan nominal kas wajib diisi dengan benar.';
+        } elseif (!in_array($bulan, $list_bulan, true) || !is_valid_date($tanggal)) {
+            $_SESSION['flash_error'] = 'Bulan tagihan atau tanggal bayar tidak valid.';
+        } else {
+            $stmt = $pdo->prepare("INSERT INTO uang_kas (nim_anggota, nama_anggota, bulan_tagihan, nominal, tanggal_bayar, keterangan, created_by) VALUES (:nim, :nama, :bulan, :nominal, :tgl, :ket, :uid)");
+            $stmt->execute([
+                'nim' => $nim, 'nama' => $nama, 'bulan' => $bulan,
+                'nominal' => $nominal, 'tgl' => $tanggal, 'ket' => ($ket !== '' ? $ket : 'Lunas'), 'uid' => $user_id
+            ]);
+            $_SESSION['flash_sukses'] = 'Data pembayaran uang kas anggota berhasil ditambahkan!';
         }
     }
+
+    // 2C. Edit Uang Kas Anggota
+    elseif ($aksi === 'edit_kas') {
+        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
+        $nim = trim($_POST['nim_anggota'] ?? '');
+        $nama = trim($_POST['nama_anggota'] ?? '');
+        $bulan = trim($_POST['bulan_tagihan'] ?? '');
+        $nominal = filter_var($_POST['nominal'] ?? 0, FILTER_VALIDATE_FLOAT);
+        $tanggal = trim($_POST['tanggal_bayar'] ?? '');
+        $ket = trim($_POST['keterangan'] ?? '-');
+
+        if (!$id || !preg_match('/^[0-9.]{8,25}$/', $nim) || $nama === '' || $nominal === false || $nominal <= 0 || !in_array($bulan, $list_bulan, true) || !is_valid_date($tanggal)) {
+            $_SESSION['flash_error'] = 'Data perubahan uang kas tidak valid.';
+        } else {
+            $stmt = $pdo->prepare("UPDATE uang_kas SET nim_anggota = :nim, nama_anggota = :nama, bulan_tagihan = :bulan, nominal = :nominal, tanggal_bayar = :tgl, keterangan = :ket WHERE id = :id");
+            $stmt->execute([
+                'nim' => $nim, 'nama' => $nama, 'bulan' => $bulan,
+                'nominal' => $nominal, 'tgl' => $tanggal, 'ket' => ($ket !== '' ? $ket : '-'), 'id' => $id
+            ]);
+            $_SESSION['flash_sukses'] = 'Data uang kas anggota berhasil diperbarui!';
+        }
+    }
+
+    // 2D. Tambah Transaksi Arus Kas Umum
+    elseif ($aksi === 'tambah_transaksi') {
+        $jenis = $_POST['jenis'] ?? '';
+        $kategori = trim($_POST['kategori'] ?? '');
+        $nominal = filter_var($_POST['nominal'] ?? 0, FILTER_VALIDATE_FLOAT);
+        $tanggal = trim($_POST['tanggal'] ?? '');
+        $deskripsi = trim($_POST['deskripsi'] ?? '');
+
+        if (!in_array($jenis, ['masuk', 'keluar'], true) || $kategori === '' || $deskripsi === '' || $nominal === false || $nominal <= 0 || !is_valid_date($tanggal)) {
+            $_SESSION['flash_error'] = 'Data transaksi arus kas tidak lengkap atau tidak valid.';
+        } else {
+            $stmt = $pdo->prepare("INSERT INTO transaksi_umum (jenis, kategori, nominal, tanggal, deskripsi, created_by) VALUES (:jenis, :kat, :nominal, :tgl, :desk, :uid)");
+            $stmt->execute([
+                'jenis' => $jenis, 'kat' => $kategori, 'nominal' => $nominal,
+                'tgl' => $tanggal, 'desk' => $deskripsi, 'uid' => $user_id
+            ]);
+            $_SESSION['flash_sukses'] = 'Transaksi arus kas UMC berhasil disimpan!';
+        }
+    }
+
+    // 2E. Edit Transaksi Arus Kas Umum
+    elseif ($aksi === 'edit_transaksi') {
+        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
+        $jenis = $_POST['jenis'] ?? '';
+        $kategori = trim($_POST['kategori'] ?? '');
+        $nominal = filter_var($_POST['nominal'] ?? 0, FILTER_VALIDATE_FLOAT);
+        $tanggal = trim($_POST['tanggal'] ?? '');
+        $deskripsi = trim($_POST['deskripsi'] ?? '');
+
+        if (!$id || !in_array($jenis, ['masuk', 'keluar'], true) || $kategori === '' || $deskripsi === '' || $nominal === false || $nominal <= 0 || !is_valid_date($tanggal)) {
+            $_SESSION['flash_error'] = 'Data perubahan transaksi tidak valid.';
+        } else {
+            $stmt = $pdo->prepare("UPDATE transaksi_umum SET jenis = :jenis, kategori = :kat, nominal = :nominal, tanggal = :tgl, deskripsi = :desk WHERE id = :id");
+            $stmt->execute([
+                'jenis' => $jenis, 'kat' => $kategori, 'nominal' => $nominal,
+                'tgl' => $tanggal, 'desk' => $deskripsi, 'id' => $id
+            ]);
+            $_SESSION['flash_sukses'] = 'Data transaksi arus kas berhasil diperbarui!';
+        }
+    }
+
+    // 2F. Hapus Data (Kas / Transaksi)
+    elseif ($aksi === 'hapus_data') {
+        $tipe = $_POST['tipe'] ?? '';
+        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
+        if ($id && $tipe === 'kas') {
+            $stmt = $pdo->prepare("DELETE FROM uang_kas WHERE id = :id");
+            $stmt->execute(['id' => $id]);
+            $_SESSION['flash_sukses'] = 'Data uang kas anggota berhasil dihapus secara permanen.';
+        } elseif ($id && $tipe === 'transaksi') {
+            $stmt = $pdo->prepare("DELETE FROM transaksi_umum WHERE id = :id");
+            $stmt->execute(['id' => $id]);
+            $_SESSION['flash_sukses'] = 'Data transaksi umum berhasil dihapus secara permanen.';
+        }
+    }
+
+    header("Location: index.php");
+    exit;
 }
 
-// 4. HITUNG RINGKASAN SALDO UTAMA
+// 3. HITUNG RINGKASAN SALDO UTAMA
 $total_kas = (float) $pdo->query("SELECT COALESCE(SUM(nominal), 0) FROM uang_kas")->fetchColumn();
 $total_masuk = (float) $pdo->query("SELECT COALESCE(SUM(nominal), 0) FROM transaksi_umum WHERE jenis = 'masuk'")->fetchColumn();
 $total_keluar = (float) $pdo->query("SELECT COALESCE(SUM(nominal), 0) FROM transaksi_umum WHERE jenis = 'keluar'")->fetchColumn();
 $saldo_akhir = ($total_kas + $total_masuk) - $total_keluar;
 
-// 5. PENCARIAN, FILTER, & TAMPILKAN FULL DATA (Bebas Error 500 PDO)
+// 4. PENCARIAN, FILTER, & TAMPILKAN FULL DATA (Bebas Error 500 PDO)
 $keyword = trim($_GET['q'] ?? '');
 $filter_bulan = trim($_GET['bulan'] ?? '');
 $filter_jenis = trim($_GET['jenis'] ?? '');
@@ -238,7 +259,6 @@ $stmtTrx->execute($paramsTrx);
 $daftar_transaksi = $stmtTrx->fetchAll();
 
 $csrf_token = generate_csrf_token();
-$list_bulan = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 ?>
 <!DOCTYPE html>
 <html lang="id" data-bs-theme="dark">
@@ -380,9 +400,13 @@ $list_bulan = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus
             </a>
 
             <?php if ($role === 'bendahara'): ?>
-                <a href="index.php?backup=sql" class="btn btn-sm btn-outline-info rounded-pill px-3">
-                    <i class="bi bi-database-down me-1"></i> Backup DB
-                </a>
+                <form method="POST" action="index.php" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="<?= e($csrf_token) ?>">
+                    <input type="hidden" name="aksi" value="backup_sql">
+                    <button type="submit" class="btn btn-sm btn-outline-info rounded-pill px-3">
+                        <i class="bi bi-database-down me-1"></i> Backup DB
+                    </button>
+                </form>
             <?php endif; ?>
 
             <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalLogout">
@@ -528,21 +552,34 @@ $list_bulan = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus
                                     <td class="text-end">
                                         <div class="btn-group btn-group-sm">
                                             <!-- Tombol Detail Pop-up -->
-                                            <button type="button" class="btn btn-outline-light border-0"
-                                                onclick="bukaDetail('Uang Kas Anggota', '<?= e($kas['nama_anggota']) ?> (<?= e($kas['nim_anggota']) ?>)', 'Bulan Tagihan: <?= e($kas['bulan_tagihan']) ?>', 'Rp <?= number_format((float)$kas['nominal'], 0, ',', '.') ?>', '<?= e($kas['tanggal_bayar']) ?>', '<?= e($kas['keterangan']) ?>')"
+                                            <button type="button" class="btn btn-outline-light border-0 js-detail-btn"
+                                                data-header="Uang Kas Anggota"
+                                                data-judul="<?= e($kas['nama_anggota']) ?> (<?= e($kas['nim_anggota']) ?>)"
+                                                data-sub="Bulan Tagihan: <?= e($kas['bulan_tagihan']) ?>"
+                                                data-nominal="Rp <?= number_format((float)$kas['nominal'], 0, ',', '.') ?>"
+                                                data-tanggal="<?= e($kas['tanggal_bayar']) ?>"
+                                                data-ket="<?= e($kas['keterangan']) ?>"
                                                 title="Lihat Detail Lengkap">
                                                 <i class="bi bi-eye"></i>
                                             </button>
                                             <?php if ($role === 'bendahara'): ?>
                                             <!-- Tombol Edit Pop-up -->
-                                            <button type="button" class="btn btn-outline-warning border-0"
-                                                onclick="bukaEditKas('<?= (int)$kas['id'] ?>', '<?= e($kas['nim_anggota']) ?>', '<?= e($kas['nama_anggota']) ?>', '<?= e($kas['bulan_tagihan']) ?>', '<?= (float)$kas['nominal'] ?>', '<?= e($kas['tanggal_bayar']) ?>', '<?= e($kas['keterangan']) ?>')"
+                                            <button type="button" class="btn btn-outline-warning border-0 js-edit-kas-btn"
+                                                data-id="<?= (int)$kas['id'] ?>"
+                                                data-nim="<?= e($kas['nim_anggota']) ?>"
+                                                data-nama="<?= e($kas['nama_anggota']) ?>"
+                                                data-bulan="<?= e($kas['bulan_tagihan']) ?>"
+                                                data-nominal="<?= (float)$kas['nominal'] ?>"
+                                                data-tanggal="<?= e($kas['tanggal_bayar']) ?>"
+                                                data-ket="<?= e($kas['keterangan']) ?>"
                                                 title="Edit Data">
                                                 <i class="bi bi-pencil-square"></i>
                                             </button>
                                             <!-- Tombol Hapus Pop-up Kustom -->
-                                            <button type="button" class="btn btn-outline-danger border-0"
-                                                onclick="bukaHapus('kas', '<?= (int)$kas['id'] ?>', 'Uang Kas: <?= e($kas['nama_anggota']) ?> (<?= e($kas['bulan_tagihan']) ?>)')"
+                                            <button type="button" class="btn btn-outline-danger border-0 js-hapus-btn"
+                                                data-tipe="kas"
+                                                data-id="<?= (int)$kas['id'] ?>"
+                                                data-info="Uang Kas: <?= e($kas['nama_anggota']) ?> (<?= e($kas['bulan_tagihan']) ?>)"
                                                 title="Hapus Data">
                                                 <i class="bi bi-trash3"></i>
                                             </button>
@@ -602,21 +639,33 @@ $list_bulan = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus
                                     <td class="text-end">
                                         <div class="btn-group btn-group-sm">
                                             <!-- Tombol Detail Pop-up -->
-                                            <button type="button" class="btn btn-outline-light border-0"
-                                                onclick="bukaDetail('Transaksi Arus Kas (<?= strtoupper(e($trx['jenis'])) ?>)', '<?= e($trx['kategori']) ?>', 'Jenis: Uang <?= ucfirst(e($trx['jenis'])) ?>', 'Rp <?= number_format((float)$trx['nominal'], 0, ',', '.') ?>', '<?= e($trx['tanggal']) ?>', '<?= e($trx['deskripsi']) ?>')"
+                                            <button type="button" class="btn btn-outline-light border-0 js-detail-btn"
+                                                data-header="Transaksi Arus Kas (<?= strtoupper(e($trx['jenis'])) ?>)"
+                                                data-judul="<?= e($trx['kategori']) ?>"
+                                                data-sub="Jenis: Uang <?= ucfirst(e($trx['jenis'])) ?>"
+                                                data-nominal="Rp <?= number_format((float)$trx['nominal'], 0, ',', '.') ?>"
+                                                data-tanggal="<?= e($trx['tanggal']) ?>"
+                                                data-ket="<?= e($trx['deskripsi']) ?>"
                                                 title="Lihat Detail Lengkap">
                                                 <i class="bi bi-eye"></i>
                                             </button>
                                             <?php if ($role === 'bendahara'): ?>
                                             <!-- Tombol Edit Pop-up -->
-                                            <button type="button" class="btn btn-outline-warning border-0"
-                                                onclick="bukaEditTrx('<?= (int)$trx['id'] ?>', '<?= e($trx['jenis']) ?>', '<?= e($trx['kategori']) ?>', '<?= (float)$trx['nominal'] ?>', '<?= e($trx['tanggal']) ?>', '<?= e($trx['deskripsi']) ?>')"
+                                            <button type="button" class="btn btn-outline-warning border-0 js-edit-trx-btn"
+                                                data-id="<?= (int)$trx['id'] ?>"
+                                                data-jenis="<?= e($trx['jenis']) ?>"
+                                                data-kategori="<?= e($trx['kategori']) ?>"
+                                                data-nominal="<?= (float)$trx['nominal'] ?>"
+                                                data-tanggal="<?= e($trx['tanggal']) ?>"
+                                                data-deskripsi="<?= e($trx['deskripsi']) ?>"
                                                 title="Edit Transaksi">
                                                 <i class="bi bi-pencil-square"></i>
                                             </button>
                                             <!-- Tombol Hapus Pop-up Kustom -->
-                                            <button type="button" class="btn btn-outline-danger border-0"
-                                                onclick="bukaHapus('transaksi', '<?= (int)$trx['id'] ?>', 'Transaksi: <?= e($trx['kategori']) ?>')"
+                                            <button type="button" class="btn btn-outline-danger border-0 js-hapus-btn"
+                                                data-tipe="transaksi"
+                                                data-id="<?= (int)$trx['id'] ?>"
+                                                data-info="Transaksi: <?= e($trx['kategori']) ?>"
                                                 title="Hapus Transaksi">
                                                 <i class="bi bi-trash3"></i>
                                             </button>
@@ -955,7 +1004,7 @@ $list_bulan = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus
         document.getElementById('detNominal').textContent = nominal;
         document.getElementById('detTanggal').textContent = tanggal;
         document.getElementById('detKet').textContent = ket || '-';
-        new bootstrap.Modal(document.getElementById('modalDetail')).show();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('modalDetail')).show();
     }
 
     // Fungsi Buka Pop-up Edit Kas
@@ -967,7 +1016,7 @@ $list_bulan = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus
         document.getElementById('editKasNominal').value = nominal;
         document.getElementById('editKasTanggal').value = tanggal;
         document.getElementById('editKasKet').value = ket;
-        new bootstrap.Modal(document.getElementById('modalEditKas')).show();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEditKas')).show();
     }
 
     // Fungsi Buka Pop-up Edit Transaksi
@@ -978,7 +1027,7 @@ $list_bulan = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus
         document.getElementById('editTrxNominal').value = nominal;
         document.getElementById('editTrxTanggal').value = tanggal;
         document.getElementById('editTrxDeskripsi').value = deskripsi;
-        new bootstrap.Modal(document.getElementById('modalEditTrx')).show();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEditTrx')).show();
     }
 
     // Fungsi Buka Pop-up Konfirmasi Hapus Kustom (Tanpa confirm() bawaan browser)
@@ -986,8 +1035,38 @@ $list_bulan = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus
         document.getElementById('hapusTipe').value = tipe;
         document.getElementById('hapusId').value = id;
         document.getElementById('hapusInfoText').textContent = infoText;
-        new bootstrap.Modal(document.getElementById('modalHapus')).show();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('modalHapus')).show();
     }
+
+    // Event delegation aman berbasis atribut data-* (mencegah JS string breakout)
+    document.addEventListener('click', function (event) {
+        const detailBtn = event.target.closest('.js-detail-btn');
+        if (detailBtn) {
+            const d = detailBtn.dataset;
+            bukaDetail(d.header, d.judul, d.sub, d.nominal, d.tanggal, d.ket);
+            return;
+        }
+
+        const editKasBtn = event.target.closest('.js-edit-kas-btn');
+        if (editKasBtn) {
+            const d = editKasBtn.dataset;
+            bukaEditKas(d.id, d.nim, d.nama, d.bulan, d.nominal, d.tanggal, d.ket);
+            return;
+        }
+
+        const editTrxBtn = event.target.closest('.js-edit-trx-btn');
+        if (editTrxBtn) {
+            const d = editTrxBtn.dataset;
+            bukaEditTrx(d.id, d.jenis, d.kategori, d.nominal, d.tanggal, d.deskripsi);
+            return;
+        }
+
+        const hapusBtn = event.target.closest('.js-hapus-btn');
+        if (hapusBtn) {
+            const d = hapusBtn.dataset;
+            bukaHapus(d.tipe, d.id, d.info);
+        }
+    });
 
     // Otomatis sembunyikan notifikasi toast setelah 4.5 detik
     setTimeout(() => {

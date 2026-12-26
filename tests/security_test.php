@@ -1,0 +1,69 @@
+<?php
+// tests/security_test.php
+// Unit test & pemeriksaan statis keamanan tanpa dependensi eksternal
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../src/config/security.php';
+
+$passed = 0;
+$failed = 0;
+
+function assert_true(bool $condition, string $label): void {
+    global $passed, $failed;
+    if ($condition) {
+        $passed++;
+        echo "[PASS] {$label}\n";
+    } else {
+        $failed++;
+        fwrite(STDERR, "[FAIL] {$label}\n");
+    }
+}
+
+// 1. XSS output escaping
+assert_true(
+    e('<script>alert("xss")</script>') === '&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;',
+    'e() escapes HTML tags and double quotes'
+);
+assert_true(
+    e("O'Reilly & Co") === "O&#039;Reilly &amp; Co",
+    'e() escapes single quotes and ampersands'
+);
+
+// 2. CSV Formula Injection sanitization
+assert_true(csv_safe('=SUM(A1:A5)') === "'=SUM(A1:A5)", 'csv_safe() neutralizes leading =');
+assert_true(csv_safe('+cmd|calc') === "'+cmd|calc", 'csv_safe() neutralizes leading +');
+assert_true(csv_safe('-1+1') === "'-1+1", 'csv_safe() neutralizes leading -');
+assert_true(csv_safe('@SUM(1,1)') === "'@SUM(1,1)", 'csv_safe() neutralizes leading @');
+assert_true(csv_safe('Lunas via QRIS') === 'Lunas via QRIS', 'csv_safe() preserves safe strings');
+
+// 3. Date validation
+assert_true(is_valid_date('2026-10-19'), 'is_valid_date() accepts valid YYYY-MM-DD');
+assert_true(!is_valid_date('2026-02-29'), 'is_valid_date() rejects invalid leap date');
+assert_true(!is_valid_date('19-10-2026'), 'is_valid_date() rejects wrong format');
+assert_true(!is_valid_date("2026-10-19' OR 1=1--"), 'is_valid_date() rejects injection payload');
+
+// 4. CSRF token generation & validation
+$_SESSION = [];
+$token = generate_csrf_token();
+assert_true(strlen($token) === 64 && ctype_xdigit($token), 'generate_csrf_token() produces 64-char hex token');
+assert_true(verify_csrf_token($token), 'verify_csrf_token() accepts valid token');
+assert_true(!verify_csrf_token('invalid-token'), 'verify_csrf_token() rejects invalid token');
+assert_true(!verify_csrf_token(null), 'verify_csrf_token() rejects null token');
+
+// 5. Env loader helper
+putenv('UMC_TEST_VAR=from_os_env');
+assert_true(env('UMC_TEST_VAR', 'fallback') === 'from_os_env', 'env() reads OS environment variable');
+assert_true(env('UMC_NONEXISTENT_VAR_XYZ', 'fallback') === 'fallback', 'env() returns default when unset');
+
+// 6. Static security checks on codebase
+$dbConfig = file_get_contents(__DIR__ . '/../src/config/database.php');
+assert_true($dbConfig !== false && !str_contains($dbConfig, '@ycylserver') && !str_contains($dbConfig, '@ServerYcYlKeY'), 'database.php has no hardcoded production credentials');
+assert_true($dbConfig !== false && str_contains($dbConfig, 'ATTR_EMULATE_PREPARES') && str_contains($dbConfig, 'false'), 'database.php disables emulated prepares');
+
+$sqlFile = file_get_contents(__DIR__ . '/../docs/database.sql');
+preg_match("/'bendahara',\s*'[^']+',\s*'([^']+)'/", (string)$sqlFile, $matches);
+assert_true(!empty($matches[1]) && password_verify('PasswordUMC#2026', $matches[1]), 'docs/database.sql bcrypt hash matches PasswordUMC#2026');
+
+echo "\nSummary: {$passed} passed, {$failed} failed.\n";
+exit($failed === 0 ? 0 : 1);

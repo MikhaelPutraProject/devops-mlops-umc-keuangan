@@ -1,6 +1,9 @@
 # File konfigurasi lokal dan environment
 .env
+.env.*
+!.env.example
 src/config/config.local.php
+docker-compose.override.yml
 
 # Folder dependency dan build
 /vendor/
