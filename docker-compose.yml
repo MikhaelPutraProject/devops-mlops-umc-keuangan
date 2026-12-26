@@ -1,0 +1,69 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: umc-keuangan-app
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8080}:80"
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      TZ: ${TZ:-Asia/Jakarta}
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-db_umc_keuangan}
+      DB_USER: ${DB_USER:-umc_user}
+      DB_PASS: ${DB_PASS:-umc_dev_password}
+      ALLOW_SETUP_USERS: ${ALLOW_SETUP_USERS:-false}
+      DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:-PasswordUMC#2026}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - umc_net
+
+  db:
+    image: mysql:8.0
+    container_name: umc-keuangan-db
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-db_umc_keuangan}
+      MYSQL_USER: ${DB_USER:-umc_user}
+      MYSQL_PASSWORD: ${DB_PASS:-umc_dev_password}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-umc_root_dev_password}
+      TZ: ${TZ:-Asia/Jakarta}
+    volumes:
+      - umc_db_data:/var/lib/mysql
+      - ./docs/database.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - umc_net
+
+  phpmyadmin:
+    image: phpmyadmin:5
+    container_name: umc-keuangan-pma
+    profiles: ["tools"]
+    restart: unless-stopped
+    ports:
+      - "${PMA_PORT:-8081}:80"
+    environment:
+      PMA_HOST: db
+      PMA_PORT: 3306
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - umc_net
+
+volumes:
+  umc_db_data:
+
+networks:
+  umc_net:
+    driver: bridge

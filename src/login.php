@@ -35,6 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $resetStmt->execute(['id' => $user['id']]);
 
                     session_regenerate_id(true);
+                    unset($_SESSION['csrf_token']);
                     $_SESSION['user_id'] = $user['id'];
                     $_SESSION['username'] = $user['username'];
                     $_SESSION['nama_lengkap'] = $user['nama_lengkap'];

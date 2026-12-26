@@ -42,12 +42,58 @@ Menyelesaikan permasalahan pencatatan keuangan UKM UMC yang sebelumnya masih dil
 5. **Export Laporan Excel/CSV & Backup Database SQL:** Unduh rekapitulasi keuangan dalam format `.csv` (kompatibel penuh dengan Microsoft Excel) dan fitur pencadangan database `.sql` sekali klik.
 
 ## Technology Stack
-- **Backend:** PHP 8.x (Native dengan PDO Prepared Statements)
+- **Backend:** PHP 8.3 (Native dengan PDO Prepared Statements)
 - **Frontend:** HTML5, CSS3, Bootstrap 5.3, Bootstrap Icons, Plus Jakarta Sans Font
-- **Database:** MySQL / MariaDB
-- **Security Standards:** PDO Parameter Binding, CSRF Token Validation, XSS Output Escaping, Bcrypt Hashing, HTTP Security Headers (CSP, X-Frame-Options)
+- **Database:** MySQL 8.0 / MariaDB
+- **Security Standards:** PDO Parameter Binding, CSRF Token Validation & Rotation, XSS Output Escaping, CSV Formula Sanitization, Bcrypt Hashing, HTTP Security Headers (CSP, X-Frame-Options, Permissions-Policy), Environment-based Secrets (`.env`)
 - **Version Control & Collaboration:** Git & GitHub
-- **DevOps & MLOps Tools (Tahap Lanjutan):** GitHub Actions (CI/CD), Docker
+- **DevOps & CI/CD:** Docker, Docker Compose, GitHub Actions (CI/CD + GHCR)
+
+## Konfigurasi Environment (`.env`)
+Kredensial database tidak lagi disimpan langsung di source code. Salin file template sebelum menjalankan aplikasi:
+
+```bash
+cp .env.example .env
+```
+
+Sesuaikan nilai `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASS`, dan `MYSQL_ROOT_PASSWORD` di dalam `.env`.
+> **Catatan Keamanan:** Biarkan `ALLOW_SETUP_USERS=false` di produksi. Untuk reset password akun default, jalankan lewat CLI: `php src/setup_users.php` (atau `docker compose exec app php /var/www/html/setup_users.php`).
+
+## Menjalankan dengan Docker Compose
+Pastikan Docker dan Docker Compose sudah terpasang:
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+```
+
+- Aplikasi web: `http://localhost:8080`
+- Healthcheck endpoint: `http://localhost:8080/health.php`
+- (Opsional) Menjalankan bersama **phpMyAdmin** di port `8081`:
+  ```bash
+  docker compose --profile tools up -d
+  ```
+- Menghentikan container:
+  ```bash
+  docker compose down
+  ```
+
+## Pengujian Otomatis
+```bash
+# PHP syntax lint & unit/security tests
+find src tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+php tests/security_test.php
+
+# End-to-end HTTP smoke test (saat container Docker berjalan)
+bash tests/smoke_test.sh http://127.0.0.1:8080
+```
+
+## Pipeline CI/CD (GitHub Actions)
+Workflow berada di [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) dan berjalan otomatis pada setiap `push` maupun `pull_request` ke branch `main`:
+1. **PHP Lint & Security Tests:** Validasi sintaks seluruh file PHP dan menjalankan `tests/security_test.php`.
+2. **Docker Build & E2E Smoke Test:** Validasi `docker compose config`, build image, menjalankan stack app + MySQL 8.0, menunggu `/health.php`, dan menjalankan `tests/smoke_test.sh`.
+3. **Publish Docker Image (GHCR):** Pada `push` ke `main`, otomatis mempublikasikan image ke `ghcr.io/<owner>/devops-mlops-umc-keuangan`.
+4. **Deploy via SSH (Opsional):** Aktif jika variabel repository `DEPLOY_ENABLED=true` dan secret SSH (`DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_PATH`) telah dikonfigurasi.
 
 ## Project Roadmap
 - [x] Membuat repository kelompok
@@ -56,4 +102,4 @@ Menyelesaikan permasalahan pencatatan keuangan UKM UMC yang sebelumnya masih dil
 - [x] Mengembangkan sistem autentikasi aman & Role-Based Access Control (Bendahara & Ketua UKM)
 - [x] Mengembangkan fitur CRUD lengkap dengan Modal Pop-up, Filter, Export Excel, dan Backup DB
 - [x] Melakukan deployment ke domain produksi (`https://umcproject.web.id/umc-keuangan`)
-- [ ] Implementasi pipeline CI/CD otomatis dan containerization dengan Docker
+- [x] Implementasi pipeline CI/CD otomatis (GitHub Actions), containerization (Docker & Docker Compose), serta hardening keamanan & `.env`
