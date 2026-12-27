@@ -1,0 +1,295 @@
+<?php
+// src/includes/helpers.php
+// Fungsi helper keuangan, query dashboard, export CSV/SQL, dan handler POST
+
+/**
+ * Daftar bulan standar Indonesia untuk tagihan uang kas.
+ *
+ * @return string[]
+ */
+function get_list_bulan(): array {
+    return [
+        'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+        'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+    ];
+}
+
+/**
+ * Format angka menjadi string mata uang Rupiah (contoh: Rp 15.000).
+ */
+function format_rupiah(float $amount): string {
+    $prefix = $amount < 0 ? '-Rp ' : 'Rp ';
+    return $prefix . number_format(abs($amount), 0, ',', '.');
+}
+
+/**
+ * Ambil dan hapus flash message sukses/error dari session.
+ *
+ * @return array{sukses: string, error: string}
+ */
+function get_flash_messages(): array {
+    $messages = [
+        'sukses' => $_SESSION['flash_sukses'] ?? '',
+        'error'  => $_SESSION['flash_error'] ?? '',
+    ];
+    unset($_SESSION['flash_sukses'], $_SESSION['flash_error']);
+    return $messages;
+}
+
+/**
+ * Hitung ringkasan saldo utama UMC.
+ *
+ * @return array{total_kas: float, total_masuk: float, total_keluar: float, saldo_akhir: float}
+ */
+function get_ringkasan_saldo(PDO $pdo): array {
+    $total_kas = (float) $pdo->query("SELECT COALESCE(SUM(nominal), 0) FROM uang_kas")->fetchColumn();
+    $total_masuk = (float) $pdo->query("SELECT COALESCE(SUM(nominal), 0) FROM transaksi_umum WHERE jenis = 'masuk'")->fetchColumn();
+    $total_keluar = (float) $pdo->query("SELECT COALESCE(SUM(nominal), 0) FROM transaksi_umum WHERE jenis = 'keluar'")->fetchColumn();
+    $saldo_akhir = ($total_kas + $total_masuk) - $total_keluar;
+
+    return [
+        'total_kas'    => $total_kas,
+        'total_masuk'  => $total_masuk,
+        'total_keluar' => $total_keluar,
+        'saldo_akhir'  => $saldo_akhir,
+    ];
+}
+
+/**
+ * Query daftar pembayaran uang kas anggota dengan pencarian, filter bulan, dan batas baris.
+ */
+function get_daftar_kas(PDO $pdo, string $keyword, string $filter_bulan, string $limit_view): array {
+    $sqlKas = "SELECT * FROM uang_kas WHERE (nama_anggota LIKE :q1 OR nim_anggota LIKE :q2 OR keterangan LIKE :q3)";
+    $paramsKas = [
+        'q1' => "%{$keyword}%",
+        'q2' => "%{$keyword}%",
+        'q3' => "%{$keyword}%",
+    ];
+    if ($filter_bulan !== '') {
+        $sqlKas .= " AND bulan_tagihan = :bulan";
+        $paramsKas['bulan'] = $filter_bulan;
+    }
+    $sqlKas .= " ORDER BY tanggal_bayar DESC, id DESC";
+    if ($limit_view !== 'all') {
+        $sqlKas .= " LIMIT 50";
+    }
+    $stmtKas = $pdo->prepare($sqlKas);
+    $stmtKas->execute($paramsKas);
+    return $stmtKas->fetchAll();
+}
+
+/**
+ * Query daftar transaksi arus kas umum dengan pencarian, filter jenis, dan batas baris.
+ */
+function get_daftar_transaksi(PDO $pdo, string $keyword, string $filter_jenis, string $limit_view): array {
+    $sqlTrx = "SELECT * FROM transaksi_umum WHERE (kategori LIKE :t1 OR deskripsi LIKE :t2)";
+    $paramsTrx = [
+        't1' => "%{$keyword}%",
+        't2' => "%{$keyword}%",
+    ];
+    if (in_array($filter_jenis, ['masuk', 'keluar'], true)) {
+        $sqlTrx .= " AND jenis = :jenis";
+        $paramsTrx['jenis'] = $filter_jenis;
+    }
+    $sqlTrx .= " ORDER BY tanggal DESC, id DESC";
+    if ($limit_view !== 'all') {
+        $sqlTrx .= " LIMIT 50";
+    }
+    $stmtTrx = $pdo->prepare($sqlTrx);
+    $stmtTrx->execute($paramsTrx);
+    return $stmtTrx->fetchAll();
+}
+
+/**
+ * Stream laporan keuangan dalam format CSV kompatibel Microsoft Excel (dengan sanitasi formula injection).
+ */
+function export_laporan_csv(PDO $pdo): void {
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename=Laporan_Keuangan_UMC_' . date('Y-m-d_His') . '.csv');
+    $output = fopen('php://output', 'w');
+    fprintf($output, chr(0xEF) . chr(0xBB) . chr(0xBF)); // UTF-8 BOM agar rapi di Microsoft Excel
+
+    fputcsv($output, ['LAPORAN KEUANGAN UMC (UNISBANK MEDIA CENTER)']);
+    fputcsv($output, ['Tanggal Unduh:', date('d-m-Y H:i:s')]);
+    fputcsv($output, []);
+
+    fputcsv($output, ['=== A. DATA PEMBAYARAN UANG KAS ANGGOTA ===']);
+    fputcsv($output, ['No', 'Tanggal Bayar', 'NIM Anggota', 'Nama Anggota', 'Bulan Tagihan', 'Nominal (Rp)', 'Keterangan']);
+    $stmtKasExp = $pdo->query("SELECT * FROM uang_kas ORDER BY tanggal_bayar DESC, id DESC");
+    $no = 1;
+    while ($r = $stmtKasExp->fetch()) {
+        fputcsv($output, [
+            $no++,
+            csv_safe($r['tanggal_bayar']),
+            csv_safe($r['nim_anggota']),
+            csv_safe($r['nama_anggota']),
+            csv_safe($r['bulan_tagihan']),
+            $r['nominal'],
+            csv_safe($r['keterangan']),
+        ]);
+    }
+
+    fputcsv($output, []);
+    fputcsv($output, ['=== B. DATA ARUS KAS (UANG MASUK & UANG KELUAR) ===']);
+    fputcsv($output, ['No', 'Tanggal Transaksi', 'Jenis Arus', 'Kategori', 'Nominal (Rp)', 'Deskripsi Lengkap']);
+    $stmtTrxExp = $pdo->query("SELECT * FROM transaksi_umum ORDER BY tanggal DESC, id DESC");
+    $no2 = 1;
+    while ($r = $stmtTrxExp->fetch()) {
+        fputcsv($output, [
+            $no2++,
+            csv_safe($r['tanggal']),
+            strtoupper(csv_safe($r['jenis'])),
+            csv_safe($r['kategori']),
+            $r['nominal'],
+            csv_safe($r['deskripsi']),
+        ]);
+    }
+    fclose($output);
+    exit;
+}
+
+/**
+ * Stream backup SQL untuk data keuangan (tabel users tidak diekspor demi keamanan hash password).
+ */
+function export_backup_sql(PDO $pdo): void {
+    $tables = ['uang_kas', 'transaksi_umum'];
+    $sqlScript = "-- BACKUP DATA KEUANGAN SISTEM UMC\n-- Digenerate pada: " . date('Y-m-d H:i:s') . "\n\n";
+    $sqlScript .= "SET FOREIGN_KEY_CHECKS=0;\n\n";
+
+    foreach ($tables as $table) {
+        $query = $pdo->query("SELECT * FROM `{$table}`");
+        $numFields = $query->columnCount();
+        $sqlScript .= "DROP TABLE IF EXISTS `{$table}`;\n";
+        $createRow = $pdo->query("SHOW CREATE TABLE `{$table}`")->fetch(PDO::FETCH_NUM);
+        $sqlScript .= $createRow[1] . ";\n\n";
+
+        while ($row = $query->fetch(PDO::FETCH_NUM)) {
+            $sqlScript .= "INSERT INTO `{$table}` VALUES(";
+            $values = [];
+            for ($j = 0; $j < $numFields; $j++) {
+                $values[] = ($row[$j] === null) ? "NULL" : $pdo->quote((string)$row[$j]);
+            }
+            $sqlScript .= implode(',', $values) . ");\n";
+        }
+        $sqlScript .= "\n";
+    }
+
+    $sqlScript .= "SET FOREIGN_KEY_CHECKS=1;\n";
+
+    header('Content-Type: application/sql; charset=utf-8');
+    header('Content-Disposition: attachment; filename=Backup_DB_UMC_' . date('Y-m-d_His') . '.sql');
+    echo $sqlScript;
+    exit;
+}
+
+/**
+ * Tangani seluruh aksi POST dashboard (khusus Bendahara dengan CSRF & Post-Redirect-Get).
+ */
+function handle_dashboard_post(PDO $pdo, int $user_id, array $list_bulan): void {
+    require_role(['bendahara']);
+
+    if (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
+        $_SESSION['flash_error'] = 'Token keamanan CSRF tidak valid. Silakan muat ulang halaman.';
+        header("Location: index.php");
+        exit;
+    }
+
+    $aksi = $_POST['aksi'] ?? '';
+
+    if ($aksi === 'backup_sql') {
+        export_backup_sql($pdo);
+    }
+
+    if ($aksi === 'tambah_kas') {
+        $nim = trim($_POST['nim_anggota'] ?? '');
+        $nama = trim($_POST['nama_anggota'] ?? '');
+        $bulan = trim($_POST['bulan_tagihan'] ?? '');
+        $nominal = filter_var($_POST['nominal'] ?? 0, FILTER_VALIDATE_FLOAT);
+        $tanggal = trim($_POST['tanggal_bayar'] ?? '');
+        $ket = trim($_POST['keterangan'] ?? '-');
+
+        if (!preg_match('/^[0-9.]{8,25}$/', $nim)) {
+            $_SESSION['flash_error'] = 'Format NIM tidak valid (gunakan angka dan titik).';
+        } elseif ($nama === '' || $nominal === false || $nominal <= 0) {
+            $_SESSION['flash_error'] = 'Nama anggota dan nominal kas wajib diisi dengan benar.';
+        } elseif (!in_array($bulan, $list_bulan, true) || !is_valid_date($tanggal)) {
+            $_SESSION['flash_error'] = 'Bulan tagihan atau tanggal bayar tidak valid.';
+        } else {
+            $stmt = $pdo->prepare("INSERT INTO uang_kas (nim_anggota, nama_anggota, bulan_tagihan, nominal, tanggal_bayar, keterangan, created_by) VALUES (:nim, :nama, :bulan, :nominal, :tgl, :ket, :uid)");
+            $stmt->execute([
+                'nim' => $nim, 'nama' => $nama, 'bulan' => $bulan,
+                'nominal' => $nominal, 'tgl' => $tanggal, 'ket' => ($ket !== '' ? $ket : 'Lunas'), 'uid' => $user_id,
+            ]);
+            $_SESSION['flash_sukses'] = 'Data pembayaran uang kas anggota berhasil ditambahkan!';
+        }
+    } elseif ($aksi === 'edit_kas') {
+        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
+        $nim = trim($_POST['nim_anggota'] ?? '');
+        $nama = trim($_POST['nama_anggota'] ?? '');
+        $bulan = trim($_POST['bulan_tagihan'] ?? '');
+        $nominal = filter_var($_POST['nominal'] ?? 0, FILTER_VALIDATE_FLOAT);
+        $tanggal = trim($_POST['tanggal_bayar'] ?? '');
+        $ket = trim($_POST['keterangan'] ?? '-');
+
+        if (!$id || !preg_match('/^[0-9.]{8,25}$/', $nim) || $nama === '' || $nominal === false || $nominal <= 0 || !in_array($bulan, $list_bulan, true) || !is_valid_date($tanggal)) {
+            $_SESSION['flash_error'] = 'Data perubahan uang kas tidak valid.';
+        } else {
+            $stmt = $pdo->prepare("UPDATE uang_kas SET nim_anggota = :nim, nama_anggota = :nama, bulan_tagihan = :bulan, nominal = :nominal, tanggal_bayar = :tgl, keterangan = :ket WHERE id = :id");
+            $stmt->execute([
+                'nim' => $nim, 'nama' => $nama, 'bulan' => $bulan,
+                'nominal' => $nominal, 'tgl' => $tanggal, 'ket' => ($ket !== '' ? $ket : '-'), 'id' => $id,
+            ]);
+            $_SESSION['flash_sukses'] = 'Data uang kas anggota berhasil diperbarui!';
+        }
+    } elseif ($aksi === 'tambah_transaksi') {
+        $jenis = $_POST['jenis'] ?? '';
+        $kategori = trim($_POST['kategori'] ?? '');
+        $nominal = filter_var($_POST['nominal'] ?? 0, FILTER_VALIDATE_FLOAT);
+        $tanggal = trim($_POST['tanggal'] ?? '');
+        $deskripsi = trim($_POST['deskripsi'] ?? '');
+
+        if (!in_array($jenis, ['masuk', 'keluar'], true) || $kategori === '' || $deskripsi === '' || $nominal === false || $nominal <= 0 || !is_valid_date($tanggal)) {
+            $_SESSION['flash_error'] = 'Data transaksi arus kas tidak lengkap atau tidak valid.';
+        } else {
+            $stmt = $pdo->prepare("INSERT INTO transaksi_umum (jenis, kategori, nominal, tanggal, deskripsi, created_by) VALUES (:jenis, :kat, :nominal, :tgl, :desk, :uid)");
+            $stmt->execute([
+                'jenis' => $jenis, 'kat' => $kategori, 'nominal' => $nominal,
+                'tgl' => $tanggal, 'desk' => $deskripsi, 'uid' => $user_id,
+            ]);
+            $_SESSION['flash_sukses'] = 'Transaksi arus kas UMC berhasil disimpan!';
+        }
+    } elseif ($aksi === 'edit_transaksi') {
+        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
+        $jenis = $_POST['jenis'] ?? '';
+        $kategori = trim($_POST['kategori'] ?? '');
+        $nominal = filter_var($_POST['nominal'] ?? 0, FILTER_VALIDATE_FLOAT);
+        $tanggal = trim($_POST['tanggal'] ?? '');
+        $deskripsi = trim($_POST['deskripsi'] ?? '');
+
+        if (!$id || !in_array($jenis, ['masuk', 'keluar'], true) || $kategori === '' || $deskripsi === '' || $nominal === false || $nominal <= 0 || !is_valid_date($tanggal)) {
+            $_SESSION['flash_error'] = 'Data perubahan transaksi tidak valid.';
+        } else {
+            $stmt = $pdo->prepare("UPDATE transaksi_umum SET jenis = :jenis, kategori = :kat, nominal = :nominal, tanggal = :tgl, deskripsi = :desk WHERE id = :id");
+            $stmt->execute([
+                'jenis' => $jenis, 'kat' => $kategori, 'nominal' => $nominal,
+                'tgl' => $tanggal, 'desk' => $deskripsi, 'id' => $id,
+            ]);
+            $_SESSION['flash_sukses'] = 'Data transaksi arus kas berhasil diperbarui!';
+        }
+    } elseif ($aksi === 'hapus_data') {
+        $tipe = $_POST['tipe'] ?? '';
+        $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
+        if ($id && $tipe === 'kas') {
+            $stmt = $pdo->prepare("DELETE FROM uang_kas WHERE id = :id");
+            $stmt->execute(['id' => $id]);
+            $_SESSION['flash_sukses'] = 'Data uang kas anggota berhasil dihapus secara permanen.';
+        } elseif ($id && $tipe === 'transaksi') {
+            $stmt = $pdo->prepare("DELETE FROM transaksi_umum WHERE id = :id");
+            $stmt->execute(['id' => $id]);
+            $_SESSION['flash_sukses'] = 'Data transaksi umum berhasil dihapus secara permanen.';
+        }
+    }
+
+    header("Location: index.php");
+    exit;
+}

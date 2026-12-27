@@ -5,6 +5,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../src/config/security.php';
+require_once __DIR__ . '/../src/includes/helpers.php';
 
 $passed = 0;
 $failed = 0;
@@ -64,6 +65,15 @@ assert_true($dbConfig !== false && str_contains($dbConfig, 'ATTR_EMULATE_PREPARE
 $sqlFile = file_get_contents(__DIR__ . '/../docs/database.sql');
 preg_match("/'bendahara',\s*'[^']+',\s*'([^']+)'/", (string)$sqlFile, $matches);
 assert_true(!empty($matches[1]) && password_verify('PasswordUMC#2026', $matches[1]), 'docs/database.sql bcrypt hash matches PasswordUMC#2026');
+
+// 7. Modular dashboard helpers
+assert_true(format_rupiah(15000.0) === 'Rp 15.000', 'format_rupiah() formats positive amount');
+assert_true(format_rupiah(-250000.0) === '-Rp 250.000', 'format_rupiah() formats negative amount');
+assert_true(count(get_list_bulan()) === 12 && get_list_bulan()[0] === 'Januari' && get_list_bulan()[11] === 'Desember', 'get_list_bulan() returns 12 Indonesian months');
+
+$_SESSION = ['flash_sukses' => 'Berhasil', 'flash_error' => ''];
+$flash = get_flash_messages();
+assert_true($flash['sukses'] === 'Berhasil' && !isset($_SESSION['flash_sukses']), 'get_flash_messages() reads and clears session flash');
 
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);
