@@ -27,6 +27,20 @@ CONFIG_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/config/databa
 echo "[CHECK] GET /config/database.php -> HTTP ${CONFIG_CODE}"
 test "${CONFIG_CODE}" -eq 403
 
+INCLUDES_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/includes/helpers.php")"
+echo "[CHECK] GET /includes/helpers.php -> HTTP ${INCLUDES_CODE}"
+test "${INCLUDES_CODE}" -eq 403
+
+PARTIALS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/modals.php")"
+echo "[CHECK] GET /partials/modals.php -> HTTP ${PARTIALS_CODE}"
+test "${PARTIALS_CODE}" -eq 403
+
+CSS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/css/dashboard.css")"
+JS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/js/dashboard.js")"
+echo "[CHECK] Static assets CSS=${CSS_CODE}, JS=${JS_CODE}"
+test "${CSS_CODE}" -eq 200
+test "${JS_CODE}" -eq 200
+
 # 4. Login page headers & CSRF token extraction
 LOGIN_HEADERS="$(mktemp)"
 LOGIN_BODY="$(curl -fsS -c "${COOKIE_JAR}" -D "${LOGIN_HEADERS}" "${BASE_URL}/login.php")"
