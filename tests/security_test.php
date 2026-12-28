@@ -75,5 +75,14 @@ $_SESSION = ['flash_sukses' => 'Berhasil', 'flash_error' => ''];
 $flash = get_flash_messages();
 assert_true($flash['sukses'] === 'Berhasil' && !isset($_SESSION['flash_sukses']), 'get_flash_messages() reads and clears session flash');
 
+// 8. Password strength validator
+assert_true(validate_password_strength('Ab1!') !== null, 'validate_password_strength() rejects password shorter than 8 chars');
+assert_true(validate_password_strength(str_repeat('Aa1!', 20)) !== null, 'validate_password_strength() rejects password longer than 72 chars');
+assert_true(validate_password_strength('password1!') !== null, 'validate_password_strength() requires uppercase letter');
+assert_true(validate_password_strength('PASSWORD1!') !== null, 'validate_password_strength() requires lowercase letter');
+assert_true(validate_password_strength('Password!') !== null, 'validate_password_strength() requires digit');
+assert_true(validate_password_strength('Password123') !== null, 'validate_password_strength() requires symbol');
+assert_true(validate_password_strength('KetuaBaru#2027') === null, 'validate_password_strength() accepts strong password');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

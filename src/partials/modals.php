@@ -63,6 +63,72 @@
     </div>
 </div>
 
+<!-- 2B. Modal Pop-up Ganti Password Mandiri (Bendahara & Ketua) -->
+<div class="modal fade" id="modalGantiPassword" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content p-3">
+            <div class="modal-header border-0 pb-1">
+                <h5 class="modal-title fw-bold text-warning">
+                    <i class="bi bi-shield-lock-fill me-2"></i>Ganti Password Akun
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-secondary small mb-3">
+                    Perbarui password untuk akun <strong class="text-white"><?= e($_SESSION['username'] ?? '') ?></strong>. Gunakan kombinasi yang kuat dan jangan gunakan password default.
+                </p>
+                <form method="POST" action="index.php" id="formGantiPassword" autocomplete="off">
+                    <input type="hidden" name="csrf_token" value="<?= e($csrf_token) ?>">
+                    <input type="hidden" name="aksi" value="ganti_password">
+
+                    <div class="mb-3">
+                        <label class="form-label small text-secondary" for="pwdLama">Password Saat Ini</label>
+                        <div class="input-group">
+                            <input type="password" name="password_lama" id="pwdLama" class="form-control border-end-0" required placeholder="Masukkan password saat ini">
+                            <button class="btn btn-outline-secondary border-start-0 border-secondary border-opacity-25 text-secondary js-toggle-password" type="button" data-target="pwdLama" aria-label="Tampilkan password saat ini">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small text-secondary" for="pwdBaru">Password Baru</label>
+                        <div class="input-group">
+                            <input type="password" name="password_baru" id="pwdBaru" class="form-control border-end-0" minlength="8" maxlength="72" required placeholder="Minimal 8 karakter kombinasi kuat">
+                            <button class="btn btn-outline-secondary border-start-0 border-secondary border-opacity-25 text-secondary js-toggle-password" type="button" data-target="pwdBaru" aria-label="Tampilkan password baru">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                        <div class="d-flex flex-wrap gap-1 mt-2" id="pwdStrengthChecklist">
+                            <span class="badge bg-secondary bg-opacity-25 text-secondary rounded-pill" data-rule="len">8+ Karakter</span>
+                            <span class="badge bg-secondary bg-opacity-25 text-secondary rounded-pill" data-rule="upper">Huruf Besar</span>
+                            <span class="badge bg-secondary bg-opacity-25 text-secondary rounded-pill" data-rule="lower">Huruf Kecil</span>
+                            <span class="badge bg-secondary bg-opacity-25 text-secondary rounded-pill" data-rule="digit">Angka</span>
+                            <span class="badge bg-secondary bg-opacity-25 text-secondary rounded-pill" data-rule="symbol">Simbol</span>
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label small text-secondary" for="pwdKonfirmasi">Konfirmasi Password Baru</label>
+                        <div class="input-group">
+                            <input type="password" name="konfirmasi_password" id="pwdKonfirmasi" class="form-control border-end-0" minlength="8" maxlength="72" required placeholder="Ulangi password baru">
+                            <button class="btn btn-outline-secondary border-start-0 border-secondary border-opacity-25 text-secondary js-toggle-password" type="button" data-target="pwdKonfirmasi" aria-label="Tampilkan konfirmasi password">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                        <div class="small mt-1 d-none" id="pwdMatchHint"></div>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-secondary rounded-pill w-50" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-warning rounded-pill w-50 fw-bold">Simpan Password</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
 <?php if ($role === 'bendahara'): ?>
 <!-- 3. Modal Pop-up Tambah Data Baru (Tab Uang Kas & Arus Kas) -->
 <div class="modal fade" id="modalTambah" tabindex="-1">

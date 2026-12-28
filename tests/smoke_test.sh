@@ -89,4 +89,56 @@ POST_LOGOUT_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' "$
 test "${POST_LOGOUT_CODE}" -eq 302
 echo "[CHECK] Logout session teardown OK"
 
+# 9. Ketua login, RBAC 403 on bendahara-only POST, and self-service password change E2E
+KETUA_LOGIN_BODY="$(curl -fsS -c "${COOKIE_JAR}" "${BASE_URL}/login.php")"
+KETUA_LOGIN_CSRF="$(echo "${KETUA_LOGIN_BODY}" | grep -oE 'name="csrf_token" value="[a-f0-9]{64}"' | head -n1 | sed -E 's/.*value="([a-f0-9]{64})"/\1/')"
+test -n "${KETUA_LOGIN_CSRF}"
+
+KETUA_DASH="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${KETUA_LOGIN_CSRF}&username=ketua&password=PasswordUMC%232026" \
+  "${BASE_URL}/login.php")"
+echo "${KETUA_DASH}" | grep -q 'modalGantiPassword'
+KETUA_CSRF="$(echo "${KETUA_DASH}" | grep -oE 'name="csrf_token" value="[a-f0-9]{64}"' | head -n1 | sed -E 's/.*value="([a-f0-9]{64})"/\1/')"
+test -n "${KETUA_CSRF}"
+
+# Ketua must still get 403 on bendahara-only POST actions
+RBAC_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' \
+  -d "csrf_token=${KETUA_CSRF}&aksi=backup_sql" \
+  "${BASE_URL}/index.php")"
+test "${RBAC_CODE}" -eq 403
+echo "[CHECK] Ketua RBAC 403 on bendahara-only POST OK"
+
+# Reject weak password
+WEAK_RESP="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${KETUA_CSRF}&aksi=ganti_password&password_lama=PasswordUMC%232026&password_baru=lemah&konfirmasi_password=lemah" \
+  "${BASE_URL}/index.php")"
+echo "${WEAK_RESP}" | grep -q 'minimal terdiri dari 8 karakter'
+
+# Change password to a new strong password (and verify CSRF rotates)
+CHANGE_RESP="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${KETUA_CSRF}&aksi=ganti_password&password_lama=PasswordUMC%232026&password_baru=KetuaBaru%232027&konfirmasi_password=KetuaBaru%232027" \
+  "${BASE_URL}/index.php")"
+echo "${CHANGE_RESP}" | grep -q 'Password akun Anda berhasil diperbarui'
+KETUA_CSRF_ROTATED="$(echo "${CHANGE_RESP}" | grep -oE 'name="csrf_token" value="[a-f0-9]{64}"' | head -n1 | sed -E 's/.*value="([a-f0-9]{64})"/\1/')"
+test -n "${KETUA_CSRF_ROTATED}"
+test "${KETUA_CSRF_ROTATED}" != "${KETUA_CSRF}"
+echo "[CHECK] Ketua self-service password change & CSRF rotation OK"
+
+# Logout and verify login with new password works, then restore default password
+curl -fsS -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" "${BASE_URL}/logout.php" > /dev/null
+RELOGIN_PAGE="$(curl -fsS -c "${COOKIE_JAR}" "${BASE_URL}/login.php")"
+RELOGIN_CSRF="$(echo "${RELOGIN_PAGE}" | grep -oE 'name="csrf_token" value="[a-f0-9]{64}"' | head -n1 | sed -E 's/.*value="([a-f0-9]{64})"/\1/')"
+RELOGIN_DASH="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${RELOGIN_CSRF}&username=ketua&password=KetuaBaru%232027" \
+  "${BASE_URL}/login.php")"
+echo "${RELOGIN_DASH}" | grep -q 'Saldo Akhir Aktif UMC'
+
+RESTORE_CSRF="$(echo "${RELOGIN_DASH}" | grep -oE 'name="csrf_token" value="[a-f0-9]{64}"' | head -n1 | sed -E 's/.*value="([a-f0-9]{64})"/\1/')"
+RESTORE_RESP="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${RESTORE_CSRF}&aksi=ganti_password&password_lama=KetuaBaru%232027&password_baru=PasswordUMC%232026&konfirmasi_password=PasswordUMC%232026" \
+  "${BASE_URL}/index.php")"
+echo "${RESTORE_RESP}" | grep -q 'Password akun Anda berhasil diperbarui'
+curl -fsS -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" "${BASE_URL}/logout.php" > /dev/null
+echo "[CHECK] Relogin with updated password & restore OK"
+
 echo "=== All Smoke Tests Passed! ==="

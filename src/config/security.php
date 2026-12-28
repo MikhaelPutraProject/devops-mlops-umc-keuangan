@@ -65,6 +65,30 @@ function is_valid_date(string $date): bool {
     return $dt !== false && $dt->format('Y-m-d') === $date;
 }
 
+// Validasi Kekuatan Password (minimal 8 karakter, maks 72 byte Bcrypt, kombinasi huruf besar/kecil/angka/simbol)
+function validate_password_strength(string $password): ?string {
+    $len = strlen($password);
+    if ($len < 8) {
+        return 'Password baru minimal terdiri dari 8 karakter.';
+    }
+    if ($len > 72) {
+        return 'Password baru maksimal 72 karakter.';
+    }
+    if (!preg_match('/[A-Z]/', $password)) {
+        return 'Password baru wajib mengandung minimal 1 huruf besar (A-Z).';
+    }
+    if (!preg_match('/[a-z]/', $password)) {
+        return 'Password baru wajib mengandung minimal 1 huruf kecil (a-z).';
+    }
+    if (!preg_match('/[0-9]/', $password)) {
+        return 'Password baru wajib mengandung minimal 1 angka (0-9).';
+    }
+    if (!preg_match('/[^a-zA-Z0-9]/', $password)) {
+        return 'Password baru wajib mengandung minimal 1 karakter simbol (mis. #, @, !, ?).';
+    }
+    return null;
+}
+
 // Cek Autentikasi Login & Session Timeout (30 Menit)
 function require_login(): void {
     $timeout = 1800; // 30 menit
