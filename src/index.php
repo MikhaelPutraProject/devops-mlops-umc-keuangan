@@ -18,7 +18,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
     export_laporan_csv($pdo);
 }
 
-// 2. Proses Backup SQL, Tambah, Edit, & Hapus Data (Khusus Bendahara via POST + CSRF)
+// 2. Proses Ganti Password (Semua Role), Backup SQL, & CRUD (Khusus Bendahara via POST + CSRF)
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     handle_dashboard_post($pdo, $user_id, $list_bulan);
 }

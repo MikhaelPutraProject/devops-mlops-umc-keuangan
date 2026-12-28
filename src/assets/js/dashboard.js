@@ -71,12 +71,79 @@
             return;
         }
 
+        const togglePwdBtn = event.target.closest('.js-toggle-password');
+        if (togglePwdBtn) {
+            const targetId = togglePwdBtn.dataset.target;
+            const input = targetId ? document.getElementById(targetId) : null;
+            const icon = togglePwdBtn.querySelector('i');
+            if (input) {
+                const isPassword = input.getAttribute('type') === 'password';
+                input.setAttribute('type', isPassword ? 'text' : 'password');
+                if (icon) {
+                    icon.classList.toggle('bi-eye', !isPassword);
+                    icon.classList.toggle('bi-eye-slash', isPassword);
+                }
+            }
+            return;
+        }
+
         const hapusBtn = event.target.closest('.js-hapus-btn');
         if (hapusBtn) {
             const d = hapusBtn.dataset;
             bukaHapus(d.tipe, d.id, d.info);
         }
     });
+
+    // Indikator kekuatan password & kecocokan konfirmasi pada modal Ganti Password
+    const pwdBaru = document.getElementById('pwdBaru');
+    const pwdKonfirmasi = document.getElementById('pwdKonfirmasi');
+    const checklist = document.getElementById('pwdStrengthChecklist');
+    const matchHint = document.getElementById('pwdMatchHint');
+    const modalGantiPwd = document.getElementById('modalGantiPassword');
+
+    function updatePasswordFeedback() {
+        if (!pwdBaru || !checklist) return;
+        const val = pwdBaru.value;
+        const rules = {
+            len: val.length >= 8 && val.length <= 72,
+            upper: /[A-Z]/.test(val),
+            lower: /[a-z]/.test(val),
+            digit: /[0-9]/.test(val),
+            symbol: /[^a-zA-Z0-9]/.test(val),
+        };
+
+        Object.keys(rules).forEach(function (rule) {
+            const badge = checklist.querySelector('[data-rule="' + rule + '"]');
+            if (!badge) return;
+            const ok = rules[rule];
+            badge.classList.toggle('bg-success', ok);
+            badge.classList.toggle('text-success', ok);
+            badge.classList.toggle('bg-secondary', !ok);
+            badge.classList.toggle('text-secondary', !ok);
+        });
+
+        if (pwdKonfirmasi && matchHint) {
+            if (pwdKonfirmasi.value === '') {
+                matchHint.classList.add('d-none');
+            } else {
+                const matched = val === pwdKonfirmasi.value;
+                matchHint.classList.remove('d-none', 'text-success', 'text-danger');
+                matchHint.classList.add(matched ? 'text-success' : 'text-danger');
+                matchHint.textContent = matched ? 'Konfirmasi password cocok.' : 'Konfirmasi password belum cocok.';
+            }
+        }
+    }
+
+    if (pwdBaru) pwdBaru.addEventListener('input', updatePasswordFeedback);
+    if (pwdKonfirmasi) pwdKonfirmasi.addEventListener('input', updatePasswordFeedback);
+
+    if (modalGantiPwd) {
+        modalGantiPwd.addEventListener('hidden.bs.modal', function () {
+            const form = document.getElementById('formGantiPassword');
+            if (form) form.reset();
+            updatePasswordFeedback();
+        });
+    }
 
     // Otomatis sembunyikan notifikasi toast setelah 4.5 detik
     setTimeout(function () {

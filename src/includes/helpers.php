@@ -183,10 +183,64 @@ function export_backup_sql(PDO $pdo): void {
 }
 
 /**
- * Tangani seluruh aksi POST dashboard (khusus Bendahara dengan CSRF & Post-Redirect-Get).
+ * Tangani perubahan password mandiri untuk pengguna yang sedang login (Bendahara maupun Ketua).
+ */
+function handle_ganti_password(PDO $pdo, int $user_id): void {
+    $password_lama = (string)($_POST['password_lama'] ?? '');
+    $password_baru = (string)($_POST['password_baru'] ?? '');
+    $konfirmasi = (string)($_POST['konfirmasi_password'] ?? '');
+
+    if ($password_lama === '' || $password_baru === '' || $konfirmasi === '') {
+        $_SESSION['flash_error'] = 'Semua kolom password wajib diisi.';
+        return;
+    }
+
+    if ($password_baru !== $konfirmasi) {
+        $_SESSION['flash_error'] = 'Konfirmasi password baru tidak cocok.';
+        return;
+    }
+
+    $strength_error = validate_password_strength($password_baru);
+    if ($strength_error !== null) {
+        $_SESSION['flash_error'] = $strength_error;
+        return;
+    }
+
+    $stmt = $pdo->prepare("SELECT password_hash FROM users WHERE id = :id LIMIT 1");
+    $stmt->execute(['id' => $user_id]);
+    $user = $stmt->fetch();
+
+    if (!$user || !password_verify($password_lama, $user['password_hash'])) {
+        $_SESSION['flash_error'] = 'Password saat ini yang Anda masukkan salah.';
+        return;
+    }
+
+    if (password_verify($password_baru, $user['password_hash'])) {
+        $_SESSION['flash_error'] = 'Password baru tidak boleh sama dengan password saat ini.';
+        return;
+    }
+
+    $new_hash = password_hash($password_baru, PASSWORD_BCRYPT);
+    $upd = $pdo->prepare("UPDATE users SET password_hash = :hash, failed_attempts = 0, locked_until = NULL WHERE id = :id");
+    $upd->execute([
+        'hash' => $new_hash,
+        'id'   => $user_id,
+    ]);
+
+    // Rotasi session ID & CSRF token setelah pergantian kredensial
+    if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_ACTIVE) {
+        session_regenerate_id(true);
+    }
+    unset($_SESSION['csrf_token']);
+
+    $_SESSION['flash_sukses'] = 'Password akun Anda berhasil diperbarui! Gunakan password baru saat login berikutnya.';
+}
+
+/**
+ * Tangani seluruh aksi POST dashboard (ganti password untuk semua role; backup & CRUD khusus Bendahara).
  */
 function handle_dashboard_post(PDO $pdo, int $user_id, array $list_bulan): void {
-    require_role(['bendahara']);
+    require_role(['bendahara', 'ketua']);
 
     if (!verify_csrf_token($_POST['csrf_token'] ?? '')) {
         $_SESSION['flash_error'] = 'Token keamanan CSRF tidak valid. Silakan muat ulang halaman.';
@@ -195,6 +249,15 @@ function handle_dashboard_post(PDO $pdo, int $user_id, array $list_bulan): void 
     }
 
     $aksi = $_POST['aksi'] ?? '';
+
+    if ($aksi === 'ganti_password') {
+        handle_ganti_password($pdo, $user_id);
+        header("Location: index.php");
+        exit;
+    }
+
+    // Seluruh aksi selain ganti password hanya diizinkan untuk role Bendahara
+    require_role(['bendahara']);
 
     if ($aksi === 'backup_sql') {
         export_backup_sql($pdo);
