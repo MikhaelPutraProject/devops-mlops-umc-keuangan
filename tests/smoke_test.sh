@@ -156,6 +156,45 @@ DEL_ANGGOTA_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
 grep -q 'data-aksi="HAPUS_ANGGOTA"' <<< "${DEL_ANGGOTA_HTML}"
 echo "[CHECK] Master Anggota CRUD, duplicate NIM check, kas selector & audit trail OK"
 
+# 6C. Date Range Filter & Sorting E2E
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_kas&nim_anggota=23.01.53.9101&nama_anggota=SortLowUser&bulan_tagihan=Januari&nominal=10000&tanggal_bayar=2026-12-05&keterangan=LowSort" \
+  "${BASE_URL}/index.php" > /dev/null
+BOTH_KAS_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_kas&nim_anggota=23.01.53.9102&nama_anggota=SortHighUser&bulan_tagihan=Februari&nominal=50000&tanggal_bayar=2026-12-28&keterangan=HighSort" \
+  "${BASE_URL}/index.php")"
+
+RANGE_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?dari=2026-12-20&sampai=2026-12-31")"
+grep -q 'data-info="Uang Kas: SortHighUser' <<< "${RANGE_HTML}"
+if grep -q 'data-info="Uang Kas: SortLowUser' <<< "${RANGE_HTML}"; then
+  echo "[FAIL] Date range filter included out-of-range record SortLowUser!" >&2
+  exit 1
+fi
+
+SWAP_RANGE_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?dari=2026-12-31&sampai=2026-12-20")"
+grep -q 'data-info="Uang Kas: SortHighUser' <<< "${SWAP_RANGE_HTML}"
+
+SORT_DESC_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?sort=nominal_desc")"
+POS_HIGH_DESC="$(grep -n 'data-info="Uang Kas: SortHighUser' <<< "${SORT_DESC_HTML}" | sed -n '1s/:.*//p')"
+POS_LOW_DESC="$(grep -n 'data-info="Uang Kas: SortLowUser' <<< "${SORT_DESC_HTML}" | sed -n '1s/:.*//p')"
+test "${POS_HIGH_DESC}" -lt "${POS_LOW_DESC}"
+
+SORT_ASC_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?sort=nominal_asc")"
+POS_HIGH_ASC="$(grep -n 'data-info="Uang Kas: SortHighUser' <<< "${SORT_ASC_HTML}" | sed -n '1s/:.*//p')"
+POS_LOW_ASC="$(grep -n 'data-info="Uang Kas: SortLowUser' <<< "${SORT_ASC_HTML}" | sed -n '1s/:.*//p')"
+test "${POS_LOW_ASC}" -lt "${POS_HIGH_ASC}"
+
+SQLI_SORT_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' "${BASE_URL}/index.php?sort=nominal%3BDROP%20TABLE%20users%3B--")"
+test "${SQLI_SORT_CODE}" -eq 200
+
+FLAT_BOTH="${BOTH_KAS_HTML//$'\n'/ }"
+LOW_ID="$(grep -oE 'data-tipe="kas"[[:space:]]+data-id="[0-9]+"[[:space:]]+data-info="Uang Kas: SortLowUser' <<< "${FLAT_BOTH}" | sed -n '1s/.*data-id="\([0-9]*\)".*/\1/p')"
+HIGH_ID="$(grep -oE 'data-tipe="kas"[[:space:]]+data-id="[0-9]+"[[:space:]]+data-info="Uang Kas: SortHighUser' <<< "${FLAT_BOTH}" | sed -n '1s/.*data-id="\([0-9]*\)".*/\1/p')"
+test -n "${LOW_ID}" && test -n "${HIGH_ID}"
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=kas&id=${LOW_ID}" "${BASE_URL}/index.php" > /dev/null
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=kas&id=${HIGH_ID}" "${BASE_URL}/index.php" > /dev/null
+echo "[CHECK] Date range filter, reversed range auto-swap, nominal sorting & SQLi sort safety OK"
+
 # 7. SQL Backup via POST+CSRF works and excludes users table / password hashes
 BACKUP_SQL="$(curl -fsS -b "${COOKIE_JAR}" \
   -d "csrf_token=${DASH_CSRF}&aksi=backup_sql" \

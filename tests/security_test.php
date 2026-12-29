@@ -120,5 +120,19 @@ $mig003 = file_get_contents(__DIR__ . '/../docs/migrations/003_add_anggota.sql')
 assert_true($mig003 !== false && str_contains($mig003, 'CREATE TABLE IF NOT EXISTS anggota'), 'Migration 003 defines anggota table idempotently');
 assert_true($sqlFile !== false && str_contains($sqlFile, 'CREATE TABLE IF NOT EXISTS anggota'), 'docs/database.sql includes anggota table');
 
+// 12. Date range normalization & safe SQL sort whitelist
+$rangeNormal = normalize_date_range('2026-12-01', '2026-12-31');
+assert_true($rangeNormal['dari'] === '2026-12-01' && $rangeNormal['sampai'] === '2026-12-31', 'normalize_date_range() preserves valid ascending range');
+$rangeSwapped = normalize_date_range('2026-12-31', '2026-12-01');
+assert_true($rangeSwapped['dari'] === '2026-12-01' && $rangeSwapped['sampai'] === '2026-12-31', 'normalize_date_range() swaps reversed date range');
+$rangeInvalid = normalize_date_range('not-a-date', '2026-02-30');
+assert_true($rangeInvalid['dari'] === '' && $rangeInvalid['sampai'] === '', 'normalize_date_range() strips invalid date strings');
+
+assert_true(resolve_sort_clause('terlama', 'tanggal_bayar') === 'tanggal_bayar ASC, id ASC', 'resolve_sort_clause() handles terlama');
+assert_true(resolve_sort_clause('nominal_desc', 'tanggal') === 'nominal DESC, tanggal DESC, id DESC', 'resolve_sort_clause() handles nominal_desc');
+assert_true(resolve_sort_clause('nominal_asc', 'tanggal_bayar') === 'nominal ASC, tanggal_bayar ASC, id ASC', 'resolve_sort_clause() handles nominal_asc');
+assert_true(resolve_sort_clause('nominal; DROP TABLE users;--', 'tanggal_bayar') === 'tanggal_bayar DESC, id DESC', 'resolve_sort_clause() neutralizes SQLi sort input');
+assert_true(resolve_sort_clause('terbaru', 'bad_col; DROP TABLE users') === 'id DESC, id DESC', 'resolve_sort_clause() whitelists date column');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

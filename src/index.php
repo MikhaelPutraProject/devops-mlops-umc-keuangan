@@ -31,8 +31,18 @@ $filter_bulan = trim($_GET['bulan'] ?? '');
 $filter_jenis = trim($_GET['jenis'] ?? '');
 $limit_view = isset($_GET['limit']) && $_GET['limit'] === 'all' ? 'all' : '50';
 
-$daftar_kas = get_daftar_kas($pdo, $keyword, $filter_bulan, $limit_view);
-$daftar_transaksi = get_daftar_transaksi($pdo, $keyword, $filter_jenis, $limit_view);
+$date_range = normalize_date_range(trim($_GET['dari'] ?? ''), trim($_GET['sampai'] ?? ''));
+$tanggal_dari = $date_range['dari'];
+$tanggal_sampai = $date_range['sampai'];
+
+$sort_options = get_sort_options();
+$raw_sort = trim($_GET['sort'] ?? 'terbaru');
+$sort = array_key_exists($raw_sort, $sort_options) ? $raw_sort : 'terbaru';
+
+$has_active_filter = ($keyword !== '' || $filter_bulan !== '' || $filter_jenis !== '' || $tanggal_dari !== '' || $tanggal_sampai !== '' || $sort !== 'terbaru' || $limit_view === 'all');
+
+$daftar_kas = get_daftar_kas($pdo, $keyword, $filter_bulan, $limit_view, $tanggal_dari, $tanggal_sampai, $sort);
+$daftar_transaksi = get_daftar_transaksi($pdo, $keyword, $filter_jenis, $limit_view, $tanggal_dari, $tanggal_sampai, $sort);
 $rekap_kas = get_rekap_kas_bulanan($pdo, $list_bulan);
 $daftar_anggota = get_daftar_anggota($pdo);
 $daftar_anggota_aktif = get_daftar_anggota($pdo, true);
@@ -60,44 +70,51 @@ $csrf_token = generate_csrf_token();
     <?php require __DIR__ . '/partials/stat_cards.php'; ?>
     <?php require __DIR__ . '/partials/rekap_kas.php'; ?>
 
-    <!-- Bar Pencarian, Filter Lengkap, & Tombol Pop-up Tambah Data -->
+    <!-- Bar Pencarian, Filter Rentang Tanggal, Sorting, & Tombol Tambah Data -->
     <div class="bento-card p-3 p-md-4 mb-4">
-        <form method="GET" action="index.php" class="row g-2 align-items-center">
-            <div class="col-12 col-md-3">
+        <form method="GET" action="index.php" class="row g-2 align-items-end">
+            <div class="col-12 col-md-4 col-lg-3">
+                <label class="form-label small text-secondary mb-1" for="filterKeyword">Pencarian</label>
                 <div class="input-group">
                     <span class="input-group-text bg-transparent border-secondary border-opacity-25 text-secondary" style="border-radius:14px 0 0 14px;">
                         <i class="bi bi-search"></i>
                     </span>
-                    <input type="text" name="q" class="form-control" style="border-radius:0 14px 14px 0;" placeholder="Cari nama, NIM, kategori..." value="<?= e($keyword) ?>">
+                    <input type="text" id="filterKeyword" name="q" class="form-control" style="border-radius:0 14px 14px 0;" placeholder="Nama, NIM, kategori..." value="<?= e($keyword) ?>">
                 </div>
             </div>
-            <div class="col-6 col-md-2">
-                <select name="bulan" class="form-select">
-                    <option value="">📅 Semua Bulan Kas</option>
+            <div class="col-6 col-md-4 col-lg-2">
+                <label class="form-label small text-secondary mb-1" for="filterBulan">Bulan Kas</label>
+                <select id="filterBulan" name="bulan" class="form-select">
+                    <option value="">📅 Semua Bulan</option>
                     <?php foreach ($list_bulan as $b): ?>
                         <option value="<?= e($b) ?>" <?= $filter_bulan === $b ? 'selected' : '' ?>><?= e($b) ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>
-            <div class="col-6 col-md-2">
-                <select name="jenis" class="form-select">
-                    <option value="">🔄 Semua Arus Kas</option>
+            <div class="col-6 col-md-4 col-lg-2">
+                <label class="form-label small text-secondary mb-1" for="filterJenis">Arus Kas</label>
+                <select id="filterJenis" name="jenis" class="form-select">
+                    <option value="">🔄 Semua Arus</option>
                     <option value="masuk" <?= $filter_jenis === 'masuk' ? 'selected' : '' ?>>🟢 Uang Masuk</option>
                     <option value="keluar" <?= $filter_jenis === 'keluar' ? 'selected' : '' ?>>🔴 Uang Keluar</option>
                 </select>
             </div>
-            <div class="col-6 col-md-2">
-                <select name="limit" class="form-select">
-                    <option value="50" <?= $limit_view === '50' ? 'selected' : '' ?>>📋 Tampil 50 Data</option>
-                    <option value="all" <?= $limit_view === 'all' ? 'selected' : '' ?>>🌐 Lihat Full Semua Data</option>
+            <div class="col-6 col-md-4 col-lg-2">
+                <label class="form-label small text-secondary mb-1" for="filterSort">Urutkan</label>
+                <select id="filterSort" name="sort" class="form-select">
+                    <?php foreach ($sort_options as $sortKey => $sortLabel): ?>
+                        <option value="<?= e($sortKey) ?>" <?= $sort === $sortKey ? 'selected' : '' ?>><?= e($sortLabel) ?></option>
+                    <?php endforeach; ?>
                 </select>
             </div>
-            <div class="col-6 col-md-1">
-                <button type="submit" class="btn btn-outline-light w-100 rounded-4 py-2" title="Terapkan Filter">
-                    <i class="bi bi-funnel-fill"></i>
-                </button>
+            <div class="col-6 col-md-4 col-lg-1">
+                <label class="form-label small text-secondary mb-1" for="filterLimit">Batas</label>
+                <select id="filterLimit" name="limit" class="form-select">
+                    <option value="50" <?= $limit_view === '50' ? 'selected' : '' ?>>50</option>
+                    <option value="all" <?= $limit_view === 'all' ? 'selected' : '' ?>>Full</option>
+                </select>
             </div>
-            <div class="col-12 col-md-2">
+            <div class="col-12 col-md-4 col-lg-2">
                 <?php if ($role === 'bendahara'): ?>
                     <button type="button" class="btn btn-neon w-100" data-bs-toggle="modal" data-bs-target="#modalTambah">
                         <i class="bi bi-plus-circle-fill me-1"></i> Tambah Data
@@ -106,6 +123,28 @@ $csrf_token = generate_csrf_token();
                     <a href="index.php" class="btn btn-outline-secondary w-100 rounded-4 py-2">Reset Filter</a>
                 <?php endif; ?>
             </div>
+
+            <!-- Baris 2: Filter Rentang Tanggal & Aksi Terapkan/Reset -->
+            <div class="col-6 col-md-4 col-lg-3">
+                <label class="form-label small text-secondary mb-1" for="filterDari">Dari Tanggal</label>
+                <input type="date" id="filterDari" name="dari" class="form-control" value="<?= e($tanggal_dari) ?>">
+            </div>
+            <div class="col-6 col-md-4 col-lg-3">
+                <label class="form-label small text-secondary mb-1" for="filterSampai">Sampai Tanggal</label>
+                <input type="date" id="filterSampai" name="sampai" class="form-control" value="<?= e($tanggal_sampai) ?>">
+            </div>
+            <div class="col-6 col-md-2 col-lg-2">
+                <button type="submit" class="btn btn-outline-light w-100 rounded-4 py-2" title="Terapkan Filter & Urutan">
+                    <i class="bi bi-funnel-fill me-1"></i> Terapkan
+                </button>
+            </div>
+            <?php if ($has_active_filter): ?>
+            <div class="col-6 col-md-2 col-lg-2">
+                <a href="index.php" class="btn btn-outline-secondary w-100 rounded-4 py-2">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i> Reset
+                </a>
+            </div>
+            <?php endif; ?>
         </form>
     </div>
 

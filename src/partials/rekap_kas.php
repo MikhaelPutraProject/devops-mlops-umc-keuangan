@@ -40,6 +40,9 @@ $has_any_member = $denominator_basis > 0;
                 if ($keyword !== '') $query['q'] = $keyword;
                 if (!$is_active) $query['bulan'] = $item['bulan'];
                 if ($filter_jenis !== '') $query['jenis'] = $filter_jenis;
+                if (($tanggal_dari ?? '') !== '') $query['dari'] = $tanggal_dari;
+                if (($tanggal_sampai ?? '') !== '') $query['sampai'] = $tanggal_sampai;
+                if (($sort ?? 'terbaru') !== 'terbaru') $query['sort'] = $sort;
                 if ($limit_view === 'all') $query['limit'] = 'all';
                 $href = 'index.php' . (!empty($query) ? '?' . http_build_query($query) : '');
                 ?>

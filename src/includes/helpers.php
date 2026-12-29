@@ -58,9 +58,69 @@ function get_ringkasan_saldo(PDO $pdo): array {
 }
 
 /**
- * Query daftar pembayaran uang kas anggota dengan pencarian, filter bulan, dan batas baris.
+ * Daftar opsi pengurutan tabel yang diizinkan (whitelist ketat anti SQL Injection).
+ *
+ * @return array<string, string>
  */
-function get_daftar_kas(PDO $pdo, string $keyword, string $filter_bulan, string $limit_view): array {
+function get_sort_options(): array {
+    return [
+        'terbaru'      => 'Tanggal Terbaru',
+        'terlama'      => 'Tanggal Terlama',
+        'nominal_desc' => 'Nominal Terbesar',
+        'nominal_asc'  => 'Nominal Terkecil',
+    ];
+}
+
+/**
+ * Resolusi klausa ORDER BY aman berdasarkan whitelist kolom tanggal dan opsi sort.
+ */
+function resolve_sort_clause(string $sort, string $date_column): string {
+    $safe_col = in_array($date_column, ['tanggal_bayar', 'tanggal'], true) ? $date_column : 'id';
+
+    switch ($sort) {
+        case 'terlama':
+            return "{$safe_col} ASC, id ASC";
+        case 'nominal_desc':
+            return "nominal DESC, {$safe_col} DESC, id DESC";
+        case 'nominal_asc':
+            return "nominal ASC, {$safe_col} ASC, id ASC";
+        case 'terbaru':
+        default:
+            return "{$safe_col} DESC, id DESC";
+    }
+}
+
+/**
+ * Validasi dan normalisasi rentang tanggal (otomatis menukar bila tanggal awal > akhir).
+ *
+ * @return array{dari: string, sampai: string}
+ */
+function normalize_date_range(string $dari, string $sampai): array {
+    $clean_dari = ($dari !== '' && is_valid_date($dari)) ? $dari : '';
+    $clean_sampai = ($sampai !== '' && is_valid_date($sampai)) ? $sampai : '';
+
+    if ($clean_dari !== '' && $clean_sampai !== '' && $clean_dari > $clean_sampai) {
+        [$clean_dari, $clean_sampai] = [$clean_sampai, $clean_dari];
+    }
+
+    return [
+        'dari'   => $clean_dari,
+        'sampai' => $clean_sampai,
+    ];
+}
+
+/**
+ * Query daftar pembayaran uang kas anggota dengan pencarian, filter bulan, rentang tanggal, sorting, dan batas baris.
+ */
+function get_daftar_kas(
+    PDO $pdo,
+    string $keyword,
+    string $filter_bulan,
+    string $limit_view,
+    string $tanggal_dari = '',
+    string $tanggal_sampai = '',
+    string $sort = 'terbaru'
+): array {
     $sqlKas = "SELECT * FROM uang_kas WHERE (nama_anggota LIKE :q1 OR nim_anggota LIKE :q2 OR keterangan LIKE :q3)";
     $paramsKas = [
         'q1' => "%{$keyword}%",
@@ -71,7 +131,15 @@ function get_daftar_kas(PDO $pdo, string $keyword, string $filter_bulan, string 
         $sqlKas .= " AND bulan_tagihan = :bulan";
         $paramsKas['bulan'] = $filter_bulan;
     }
-    $sqlKas .= " ORDER BY tanggal_bayar DESC, id DESC";
+    if ($tanggal_dari !== '') {
+        $sqlKas .= " AND tanggal_bayar >= :tgl_dari";
+        $paramsKas['tgl_dari'] = $tanggal_dari;
+    }
+    if ($tanggal_sampai !== '') {
+        $sqlKas .= " AND tanggal_bayar <= :tgl_sampai";
+        $paramsKas['tgl_sampai'] = $tanggal_sampai;
+    }
+    $sqlKas .= " ORDER BY " . resolve_sort_clause($sort, 'tanggal_bayar');
     if ($limit_view !== 'all') {
         $sqlKas .= " LIMIT 50";
     }
@@ -81,9 +149,17 @@ function get_daftar_kas(PDO $pdo, string $keyword, string $filter_bulan, string 
 }
 
 /**
- * Query daftar transaksi arus kas umum dengan pencarian, filter jenis, dan batas baris.
+ * Query daftar transaksi arus kas umum dengan pencarian, filter jenis, rentang tanggal, sorting, dan batas baris.
  */
-function get_daftar_transaksi(PDO $pdo, string $keyword, string $filter_jenis, string $limit_view): array {
+function get_daftar_transaksi(
+    PDO $pdo,
+    string $keyword,
+    string $filter_jenis,
+    string $limit_view,
+    string $tanggal_dari = '',
+    string $tanggal_sampai = '',
+    string $sort = 'terbaru'
+): array {
     $sqlTrx = "SELECT * FROM transaksi_umum WHERE (kategori LIKE :t1 OR deskripsi LIKE :t2)";
     $paramsTrx = [
         't1' => "%{$keyword}%",
@@ -93,7 +169,15 @@ function get_daftar_transaksi(PDO $pdo, string $keyword, string $filter_jenis, s
         $sqlTrx .= " AND jenis = :jenis";
         $paramsTrx['jenis'] = $filter_jenis;
     }
-    $sqlTrx .= " ORDER BY tanggal DESC, id DESC";
+    if ($tanggal_dari !== '') {
+        $sqlTrx .= " AND tanggal >= :tgl_dari";
+        $paramsTrx['tgl_dari'] = $tanggal_dari;
+    }
+    if ($tanggal_sampai !== '') {
+        $sqlTrx .= " AND tanggal <= :tgl_sampai";
+        $paramsTrx['tgl_sampai'] = $tanggal_sampai;
+    }
+    $sqlTrx .= " ORDER BY " . resolve_sort_clause($sort, 'tanggal');
     if ($limit_view !== 'all') {
         $sqlTrx .= " LIMIT 50";
     }
