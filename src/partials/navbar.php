@@ -33,6 +33,10 @@
                 </form>
             <?php endif; ?>
 
+            <button type="button" class="btn btn-sm btn-outline-light rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalAuditLog">
+                <i class="bi bi-journal-text me-1"></i> Audit Log
+            </button>
+
             <button type="button" class="btn btn-sm btn-outline-warning rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalGantiPassword">
                 <i class="bi bi-key-fill me-1"></i> Ganti Password
             </button>

@@ -1,6 +1,7 @@
 <?php
 // src/includes/helpers.php
 // Fungsi helper keuangan, query dashboard, export CSV/SQL, dan handler POST
+require_once __DIR__ . '/audit.php';
 
 /**
  * Daftar bulan standar Indonesia untuk tagihan uang kas.
@@ -104,6 +105,17 @@ function get_daftar_transaksi(PDO $pdo, string $keyword, string $filter_jenis, s
  * Stream laporan keuangan dalam format CSV kompatibel Microsoft Excel (dengan sanitasi formula injection).
  */
 function export_laporan_csv(PDO $pdo): void {
+    log_audit(
+        $pdo,
+        isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null,
+        (string)($_SESSION['username'] ?? 'unknown'),
+        (string)($_SESSION['role'] ?? 'unknown'),
+        'EXPORT_CSV',
+        'laporan',
+        null,
+        'Mengunduh laporan keuangan format Excel/CSV'
+    );
+
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename=Laporan_Keuangan_UMC_' . date('Y-m-d_His') . '.csv');
     $output = fopen('php://output', 'w');
@@ -152,6 +164,17 @@ function export_laporan_csv(PDO $pdo): void {
  * Stream backup SQL untuk data keuangan (tabel users tidak diekspor demi keamanan hash password).
  */
 function export_backup_sql(PDO $pdo): void {
+    log_audit(
+        $pdo,
+        isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null,
+        (string)($_SESSION['username'] ?? 'unknown'),
+        (string)($_SESSION['role'] ?? 'unknown'),
+        'BACKUP_SQL',
+        'database',
+        null,
+        'Mengunduh backup SQL tabel uang_kas & transaksi_umum'
+    );
+
     $tables = ['uang_kas', 'transaksi_umum'];
     $sqlScript = "-- BACKUP DATA KEUANGAN SISTEM UMC\n-- Digenerate pada: " . date('Y-m-d H:i:s') . "\n\n";
     $sqlScript .= "SET FOREIGN_KEY_CHECKS=0;\n\n";
@@ -233,6 +256,17 @@ function handle_ganti_password(PDO $pdo, int $user_id): void {
     }
     unset($_SESSION['csrf_token']);
 
+    log_audit(
+        $pdo,
+        $user_id,
+        (string)($_SESSION['username'] ?? 'unknown'),
+        (string)($_SESSION['role'] ?? 'unknown'),
+        'GANTI_PASSWORD',
+        'users',
+        $user_id,
+        'Memperbarui password akun secara mandiri'
+    );
+
     $_SESSION['flash_sukses'] = 'Password akun Anda berhasil diperbarui! Gunakan password baru saat login berikutnya.';
 }
 
@@ -259,6 +293,9 @@ function handle_dashboard_post(PDO $pdo, int $user_id, array $list_bulan): void 
     // Seluruh aksi selain ganti password hanya diizinkan untuk role Bendahara
     require_role(['bendahara']);
 
+    $actor_username = (string)($_SESSION['username'] ?? 'bendahara');
+    $actor_role = (string)($_SESSION['role'] ?? 'bendahara');
+
     if ($aksi === 'backup_sql') {
         export_backup_sql($pdo);
     }
@@ -283,6 +320,17 @@ function handle_dashboard_post(PDO $pdo, int $user_id, array $list_bulan): void 
                 'nim' => $nim, 'nama' => $nama, 'bulan' => $bulan,
                 'nominal' => $nominal, 'tgl' => $tanggal, 'ket' => ($ket !== '' ? $ket : 'Lunas'), 'uid' => $user_id,
             ]);
+            $new_id = (int)$pdo->lastInsertId();
+            log_audit(
+                $pdo,
+                $user_id,
+                $actor_username,
+                $actor_role,
+                'TAMBAH_KAS',
+                'uang_kas',
+                $new_id > 0 ? $new_id : null,
+                "Tambah kas {$nama} ({$nim}) bulan {$bulan} sebesar " . format_rupiah((float)$nominal)
+            );
             $_SESSION['flash_sukses'] = 'Data pembayaran uang kas anggota berhasil ditambahkan!';
         }
     } elseif ($aksi === 'edit_kas') {
@@ -302,6 +350,16 @@ function handle_dashboard_post(PDO $pdo, int $user_id, array $list_bulan): void 
                 'nim' => $nim, 'nama' => $nama, 'bulan' => $bulan,
                 'nominal' => $nominal, 'tgl' => $tanggal, 'ket' => ($ket !== '' ? $ket : '-'), 'id' => $id,
             ]);
+            log_audit(
+                $pdo,
+                $user_id,
+                $actor_username,
+                $actor_role,
+                'EDIT_KAS',
+                'uang_kas',
+                (int)$id,
+                "Ubah kas #{$id}: {$nama} ({$bulan}) menjadi " . format_rupiah((float)$nominal)
+            );
             $_SESSION['flash_sukses'] = 'Data uang kas anggota berhasil diperbarui!';
         }
     } elseif ($aksi === 'tambah_transaksi') {
@@ -319,6 +377,18 @@ function handle_dashboard_post(PDO $pdo, int $user_id, array $list_bulan): void 
                 'jenis' => $jenis, 'kat' => $kategori, 'nominal' => $nominal,
                 'tgl' => $tanggal, 'desk' => $deskripsi, 'uid' => $user_id,
             ]);
+            $new_id = (int)$pdo->lastInsertId();
+            $jenis_label = strtoupper($jenis);
+            log_audit(
+                $pdo,
+                $user_id,
+                $actor_username,
+                $actor_role,
+                'TAMBAH_TRANSAKSI',
+                'transaksi_umum',
+                $new_id > 0 ? $new_id : null,
+                "Tambah arus {$jenis_label} ({$kategori}) sebesar " . format_rupiah((float)$nominal)
+            );
             $_SESSION['flash_sukses'] = 'Transaksi arus kas UMC berhasil disimpan!';
         }
     } elseif ($aksi === 'edit_transaksi') {
@@ -337,18 +407,49 @@ function handle_dashboard_post(PDO $pdo, int $user_id, array $list_bulan): void 
                 'jenis' => $jenis, 'kat' => $kategori, 'nominal' => $nominal,
                 'tgl' => $tanggal, 'desk' => $deskripsi, 'id' => $id,
             ]);
+            $jenis_label = strtoupper($jenis);
+            log_audit(
+                $pdo,
+                $user_id,
+                $actor_username,
+                $actor_role,
+                'EDIT_TRANSAKSI',
+                'transaksi_umum',
+                (int)$id,
+                "Ubah arus #{$id}: {$jenis_label} ({$kategori}) menjadi " . format_rupiah((float)$nominal)
+            );
             $_SESSION['flash_sukses'] = 'Data transaksi arus kas berhasil diperbarui!';
         }
     } elseif ($aksi === 'hapus_data') {
         $tipe = $_POST['tipe'] ?? '';
         $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
         if ($id && $tipe === 'kas') {
+            $sel = $pdo->prepare("SELECT nama_anggota, nim_anggota, bulan_tagihan, nominal FROM uang_kas WHERE id = :id LIMIT 1");
+            $sel->execute(['id' => $id]);
+            $old = $sel->fetch();
+
             $stmt = $pdo->prepare("DELETE FROM uang_kas WHERE id = :id");
             $stmt->execute(['id' => $id]);
+            if ($stmt->rowCount() > 0) {
+                $desc = $old
+                    ? "Hapus kas #{$id}: {$old['nama_anggota']} ({$old['bulan_tagihan']}) " . format_rupiah((float)$old['nominal'])
+                    : "Hapus kas #{$id}";
+                log_audit($pdo, $user_id, $actor_username, $actor_role, 'HAPUS_KAS', 'uang_kas', (int)$id, $desc);
+            }
             $_SESSION['flash_sukses'] = 'Data uang kas anggota berhasil dihapus secara permanen.';
         } elseif ($id && $tipe === 'transaksi') {
+            $sel = $pdo->prepare("SELECT jenis, kategori, nominal FROM transaksi_umum WHERE id = :id LIMIT 1");
+            $sel->execute(['id' => $id]);
+            $old = $sel->fetch();
+
             $stmt = $pdo->prepare("DELETE FROM transaksi_umum WHERE id = :id");
             $stmt->execute(['id' => $id]);
+            if ($stmt->rowCount() > 0) {
+                $desc = $old
+                    ? "Hapus arus #{$id}: " . strtoupper($old['jenis']) . " ({$old['kategori']}) " . format_rupiah((float)$old['nominal'])
+                    : "Hapus arus #{$id}";
+                log_audit($pdo, $user_id, $actor_username, $actor_role, 'HAPUS_TRANSAKSI', 'transaksi_umum', (int)$id, $desc);
+            }
             $_SESSION['flash_sukses'] = 'Data transaksi umum berhasil dihapus secara permanen.';
         }
     }
