@@ -95,5 +95,44 @@ $migSql = file_get_contents(__DIR__ . '/../docs/migrations/001_add_audit_logs.sq
 assert_true($migSql !== false && str_contains($migSql, 'CREATE TABLE IF NOT EXISTS audit_logs'), 'Migration 001 defines audit_logs idempotently');
 assert_true($sqlFile !== false && str_contains($sqlFile, 'CREATE TABLE IF NOT EXISTS audit_logs'), 'docs/database.sql includes audit_logs table');
 
+// 10. Monthly kas summary & duplicate-prevention schema
+$rekapSample = build_rekap_kas_map([
+    ['bulan_tagihan' => 'Desember', 'jumlah_anggota' => 3, 'jumlah_transaksi' => 3, 'total_nominal' => 45000],
+    ['bulan_tagihan' => 'Januari', 'jumlah_anggota' => 2, 'jumlah_transaksi' => 2, 'total_nominal' => 30000],
+], get_list_bulan());
+assert_true(count($rekapSample['per_bulan']) === 12, 'build_rekap_kas_map() always returns all 12 months');
+assert_true($rekapSample['bulan_aktif'] === 2 && $rekapSample['total_bayar_bulanan'] === 5, 'build_rekap_kas_map() calculates active months and total payments');
+assert_true($rekapSample['per_bulan'][0]['bulan'] === 'Januari' && $rekapSample['per_bulan'][0]['total_nominal'] === 30000.0, 'build_rekap_kas_map() preserves calendar month ordering');
+assert_true($rekapSample['per_bulan'][1]['bulan'] === 'Februari' && $rekapSample['per_bulan'][1]['jumlah_anggota'] === 0, 'build_rekap_kas_map() zero-fills months without payments');
+
+$mig002 = file_get_contents(__DIR__ . '/../docs/migrations/002_unique_uang_kas_nim_bulan.sql');
+assert_true($mig002 !== false && str_contains($mig002, 'uq_uang_kas_nim_bulan'), 'Migration 002 defines unique key uq_uang_kas_nim_bulan');
+assert_true($sqlFile !== false && str_contains($sqlFile, 'uq_uang_kas_nim_bulan'), 'docs/database.sql defines unique key uq_uang_kas_nim_bulan');
+
+// 11. Master anggota helpers & schema
+assert_true(count(get_list_divisi()) >= 5 && in_array('BPH / Pengurus Inti', get_list_divisi(), true), 'get_list_divisi() returns standard UMC divisions');
+assert_true(validate_anggota_input('23.01.53.0001', 'Mikhael Putra', 'Jurnalistik') === null, 'validate_anggota_input() accepts valid member');
+assert_true(validate_anggota_input('bad-nim', 'Mikhael Putra', 'Jurnalistik') !== null, 'validate_anggota_input() rejects invalid NIM format');
+assert_true(validate_anggota_input('23.01.53.0001', '', 'Jurnalistik') !== null, 'validate_anggota_input() rejects empty name');
+$badgeAnggota = format_audit_badge('TAMBAH_ANGGOTA');
+assert_true($badgeAnggota['label'] === 'Tambah Anggota' && $badgeAnggota['group'] === 'anggota', 'format_audit_badge() maps TAMBAH_ANGGOTA correctly');
+$mig003 = file_get_contents(__DIR__ . '/../docs/migrations/003_add_anggota.sql');
+assert_true($mig003 !== false && str_contains($mig003, 'CREATE TABLE IF NOT EXISTS anggota'), 'Migration 003 defines anggota table idempotently');
+assert_true($sqlFile !== false && str_contains($sqlFile, 'CREATE TABLE IF NOT EXISTS anggota'), 'docs/database.sql includes anggota table');
+
+// 12. Date range normalization & safe SQL sort whitelist
+$rangeNormal = normalize_date_range('2026-12-01', '2026-12-31');
+assert_true($rangeNormal['dari'] === '2026-12-01' && $rangeNormal['sampai'] === '2026-12-31', 'normalize_date_range() preserves valid ascending range');
+$rangeSwapped = normalize_date_range('2026-12-31', '2026-12-01');
+assert_true($rangeSwapped['dari'] === '2026-12-01' && $rangeSwapped['sampai'] === '2026-12-31', 'normalize_date_range() swaps reversed date range');
+$rangeInvalid = normalize_date_range('not-a-date', '2026-02-30');
+assert_true($rangeInvalid['dari'] === '' && $rangeInvalid['sampai'] === '', 'normalize_date_range() strips invalid date strings');
+
+assert_true(resolve_sort_clause('terlama', 'tanggal_bayar') === 'tanggal_bayar ASC, id ASC', 'resolve_sort_clause() handles terlama');
+assert_true(resolve_sort_clause('nominal_desc', 'tanggal') === 'nominal DESC, tanggal DESC, id DESC', 'resolve_sort_clause() handles nominal_desc');
+assert_true(resolve_sort_clause('nominal_asc', 'tanggal_bayar') === 'nominal ASC, tanggal_bayar ASC, id ASC', 'resolve_sort_clause() handles nominal_asc');
+assert_true(resolve_sort_clause('nominal; DROP TABLE users;--', 'tanggal_bayar') === 'tanggal_bayar DESC, id DESC', 'resolve_sort_clause() neutralizes SQLi sort input');
+assert_true(resolve_sort_clause('terbaru', 'bad_col; DROP TABLE users') === 'id DESC, id DESC', 'resolve_sort_clause() whitelists date column');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);
