@@ -41,6 +41,23 @@ CREATE TABLE IF NOT EXISTS transaksi_umum (
     FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
+-- 4. Tabel Audit Log Aktivitas (Transparansi & Akuntabilitas Keuangan)
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT DEFAULT NULL,
+    username VARCHAR(50) NOT NULL,
+    role VARCHAR(20) NOT NULL,
+    aksi VARCHAR(50) NOT NULL,
+    entitas VARCHAR(50) NOT NULL,
+    entitas_id INT DEFAULT NULL,
+    detail VARCHAR(255) NOT NULL,
+    ip_address VARCHAR(45) DEFAULT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_audit_created_at (created_at),
+    INDEX idx_audit_aksi (aksi),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
 -- Data Akun Default:
 -- Username: bendahara | Password: PasswordUMC#2026
 -- Username: ketua     | Password: PasswordUMC#2026

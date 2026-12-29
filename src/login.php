@@ -2,6 +2,7 @@
 // src/login.php
 require_once __DIR__ . '/config/security.php';
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/includes/audit.php';
 
 if (!empty($_SESSION['user_id'])) {
     header("Location: index.php");
@@ -42,6 +43,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $_SESSION['role'] = $user['role'];
                     $_SESSION['last_activity'] = time();
 
+                    log_audit(
+                        $pdo,
+                        (int)$user['id'],
+                        $user['username'],
+                        $user['role'],
+                        'LOGIN',
+                        'auth',
+                        (int)$user['id'],
+                        'Login berhasil ke UMC Finance Hub'
+                    );
+
                     header("Location: index.php");
                     exit;
                 } else {
@@ -54,6 +66,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'locked'   => $locked_until,
                         'id'       => $user['id']
                     ]);
+
+                    if ($attempts >= 5) {
+                        log_audit(
+                            $pdo,
+                            (int)$user['id'],
+                            $user['username'],
+                            $user['role'],
+                            'LOGIN_LOCKED',
+                            'auth',
+                            (int)$user['id'],
+                            'Akun dikunci 15 menit setelah 5x percobaan login gagal'
+                        );
+                    }
 
                     $error = ($attempts >= 5)
                         ? 'Percobaan gagal mencapai batas maksimal (5x). Akun dikunci 15 menit.'

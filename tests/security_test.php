@@ -84,5 +84,16 @@ assert_true(validate_password_strength('Password!') !== null, 'validate_password
 assert_true(validate_password_strength('Password123') !== null, 'validate_password_strength() requires symbol');
 assert_true(validate_password_strength('KetuaBaru#2027') === null, 'validate_password_strength() accepts strong password');
 
+// 9. Audit log helpers & schema
+$badgeTambah = format_audit_badge('TAMBAH_KAS');
+assert_true($badgeTambah['label'] === 'Tambah Kas' && $badgeTambah['group'] === 'kas', 'format_audit_badge() maps TAMBAH_KAS correctly');
+$badgeUnknown = format_audit_badge('CUSTOM_EVENT');
+assert_true($badgeUnknown['label'] === 'CUSTOM_EVENT' && $badgeUnknown['group'] === 'other', 'format_audit_badge() handles unknown action gracefully');
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+assert_true(get_client_ip() === '127.0.0.1', 'get_client_ip() validates REMOTE_ADDR IPv4');
+$migSql = file_get_contents(__DIR__ . '/../docs/migrations/001_add_audit_logs.sql');
+assert_true($migSql !== false && str_contains($migSql, 'CREATE TABLE IF NOT EXISTS audit_logs'), 'Migration 001 defines audit_logs idempotently');
+assert_true($sqlFile !== false && str_contains($sqlFile, 'CREATE TABLE IF NOT EXISTS audit_logs'), 'docs/database.sql includes audit_logs table');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

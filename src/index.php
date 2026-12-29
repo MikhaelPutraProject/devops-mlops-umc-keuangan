@@ -33,6 +33,7 @@ $limit_view = isset($_GET['limit']) && $_GET['limit'] === 'all' ? 'all' : '50';
 
 $daftar_kas = get_daftar_kas($pdo, $keyword, $filter_bulan, $limit_view);
 $daftar_transaksi = get_daftar_transaksi($pdo, $keyword, $filter_jenis, $limit_view);
+$daftar_audit = get_audit_logs($pdo, 100);
 
 $csrf_token = generate_csrf_token();
 ?>

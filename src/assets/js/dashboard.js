@@ -145,6 +145,34 @@
         });
     }
 
+    // Filter & pencarian langsung pada modal Audit Log Aktivitas
+    const auditSearchInput = document.getElementById('auditSearchInput');
+    const auditGroupFilter = document.getElementById('auditGroupFilter');
+    const auditCountBadge = document.getElementById('auditCountBadge');
+
+    function filterAuditLogs() {
+        const rows = document.querySelectorAll('#auditLogTable tbody tr.audit-log-row');
+        if (!rows.length) return;
+        const q = (auditSearchInput ? auditSearchInput.value : '').trim().toLowerCase();
+        const grp = auditGroupFilter ? auditGroupFilter.value : '';
+        let visible = 0;
+
+        rows.forEach(function (row) {
+            const matchGroup = grp === '' || row.dataset.group === grp;
+            const matchSearch = q === '' || (row.dataset.search || '').indexOf(q) !== -1;
+            const show = matchGroup && matchSearch;
+            row.classList.toggle('d-none', !show);
+            if (show) visible++;
+        });
+
+        if (auditCountBadge) {
+            auditCountBadge.textContent = visible + ' Log';
+        }
+    }
+
+    if (auditSearchInput) auditSearchInput.addEventListener('input', filterAuditLogs);
+    if (auditGroupFilter) auditGroupFilter.addEventListener('change', filterAuditLogs);
+
     // Otomatis sembunyikan notifikasi toast setelah 4.5 detik
     setTimeout(function () {
         const toast = document.getElementById('customWebToast');

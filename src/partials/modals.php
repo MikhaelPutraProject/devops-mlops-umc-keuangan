@@ -129,6 +129,100 @@
     </div>
 </div>
 
+<!-- 2C. Modal Pop-up Riwayat Audit Log Aktivitas (Read-Only, Transparansi Bendahara & Ketua) -->
+<div class="modal fade" id="modalAuditLog" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+        <div class="modal-content p-3">
+            <div class="modal-header border-0 pb-2">
+                <div>
+                    <h5 class="modal-title fw-bold text-info mb-0">
+                        <i class="bi bi-journal-check me-2"></i>Riwayat Audit Log Aktivitas
+                    </h5>
+                    <p class="text-secondary small mb-0">Rekam jejak otomatis 100 aktivitas terakhir (read-only) untuk transparansi &amp; audit UKM UMC.</p>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body pt-2">
+                <div class="row g-2 mb-3 align-items-center">
+                    <div class="col-12 col-md-7">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text bg-transparent border-secondary border-opacity-25 text-secondary" style="border-radius:12px 0 0 12px;">
+                                <i class="bi bi-search"></i>
+                            </span>
+                            <input type="text" id="auditSearchInput" class="form-control" style="border-radius:0 12px 12px 0;" placeholder="Cari pengguna, aksi, detail, atau IP...">
+                        </div>
+                    </div>
+                    <div class="col-8 col-md-3">
+                        <select id="auditGroupFilter" class="form-select form-select-sm">
+                            <option value="">Semua Kategori Aksi</option>
+                            <option value="auth">Autentikasi &amp; Akun</option>
+                            <option value="kas">Uang Kas Anggota</option>
+                            <option value="transaksi">Arus Kas Umum</option>
+                            <option value="export">Export &amp; Backup</option>
+                        </select>
+                    </div>
+                    <div class="col-4 col-md-2 text-end">
+                        <span class="badge bg-info bg-opacity-10 text-info rounded-pill px-3 py-2" id="auditCountBadge">
+                            <?= count($daftar_audit ?? []) ?> Log
+                        </span>
+                    </div>
+                </div>
+
+                <div class="table-responsive" style="max-height: 440px;">
+                    <table class="table table-custom table-hover align-middle mb-0 small" id="auditLogTable">
+                        <thead>
+                            <tr class="text-secondary">
+                                <th style="white-space:nowrap;">Waktu</th>
+                                <th>Pengguna</th>
+                                <th>Aksi</th>
+                                <th>Detail Aktivitas</th>
+                                <th class="text-end">IP</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php if (empty($daftar_audit)): ?>
+                                <tr id="auditEmptyRow">
+                                    <td colspan="5" class="text-center text-secondary py-5">
+                                        Belum ada riwayat aktivitas tercatat.
+                                    </td>
+                                </tr>
+                            <?php else: ?>
+                                <?php foreach ($daftar_audit as $log): ?>
+                                    <?php $meta = format_audit_badge($log['aksi']); ?>
+                                    <tr class="audit-log-row"
+                                        data-group="<?= e($meta['group']) ?>"
+                                        data-aksi="<?= e($log['aksi']) ?>"
+                                        data-search="<?= e(strtolower($log['username'] . ' ' . $log['role'] . ' ' . $log['aksi'] . ' ' . $meta['label'] . ' ' . $log['detail'] . ' ' . ($log['ip_address'] ?? ''))) ?>">
+                                        <td class="text-secondary" style="white-space:nowrap; font-size:0.78rem;">
+                                            <?= e($log['created_at']) ?>
+                                        </td>
+                                        <td style="white-space:nowrap;">
+                                            <span class="fw-semibold text-white"><?= e($log['username']) ?></span>
+                                            <span class="badge bg-secondary bg-opacity-25 text-secondary text-uppercase ms-1" style="font-size:0.65rem;"><?= e($log['role']) ?></span>
+                                        </td>
+                                        <td style="white-space:nowrap;">
+                                            <span class="badge <?= e($meta['badge']) ?> rounded-pill px-2">
+                                                <?= e($meta['label']) ?>
+                                            </span>
+                                        </td>
+                                        <td class="text-light"><?= e($log['detail']) ?></td>
+                                        <td class="text-end text-secondary" style="font-size:0.76rem; white-space:nowrap;">
+                                            <?= e($log['ip_address'] ?? '-') ?>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer border-0 pt-2">
+                <button type="button" class="btn btn-outline-light rounded-pill px-4" data-bs-dismiss="modal">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <?php if ($role === 'bendahara'): ?>
 <!-- 3. Modal Pop-up Tambah Data Baru (Tab Uang Kas & Arus Kas) -->
 <div class="modal fade" id="modalTambah" tabindex="-1">

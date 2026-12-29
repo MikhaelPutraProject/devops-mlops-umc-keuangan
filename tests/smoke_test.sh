@@ -5,20 +5,25 @@ BASE_URL="${1:-http://127.0.0.1:8080}"
 COOKIE_JAR="$(mktemp)"
 trap 'rm -f "$COOKIE_JAR"' EXIT
 
+extract_csrf() {
+  grep -m1 -oE 'name="csrf_token" value="[a-f0-9]{64}"' <<< "$1" \
+    | sed -E 's/.*value="([a-f0-9]{64})"/\1/'
+}
+
 echo "=== Running End-to-End Smoke Tests against ${BASE_URL} ==="
 
 # 1. Health endpoint
 HEALTH_RESP="$(curl -fsS "${BASE_URL}/health.php")"
 echo "[CHECK] /health.php -> ${HEALTH_RESP}"
-echo "${HEALTH_RESP}" | grep -q '"status":"ok"'
-echo "${HEALTH_RESP}" | grep -q '"database":"connected"'
+grep -q '"status":"ok"' <<< "${HEALTH_RESP}"
+grep -q '"database":"connected"' <<< "${HEALTH_RESP}"
 
 # 2. Unauthenticated /index.php redirects to login.php
 INDEX_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/index.php")"
 echo "[CHECK] GET /index.php (unauth) -> HTTP ${INDEX_CODE}"
 test "${INDEX_CODE}" -eq 302
 
-# 3. Direct access to /setup_users.php and /config/database.php blocked (403)
+# 3. Direct access to sensitive files and internal directories blocked (403)
 SETUP_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/setup_users.php")"
 echo "[CHECK] GET /setup_users.php -> HTTP ${SETUP_CODE}"
 test "${SETUP_CODE}" -eq 403
@@ -30,6 +35,10 @@ test "${CONFIG_CODE}" -eq 403
 INCLUDES_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/includes/helpers.php")"
 echo "[CHECK] GET /includes/helpers.php -> HTTP ${INCLUDES_CODE}"
 test "${INCLUDES_CODE}" -eq 403
+
+AUDIT_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/includes/audit.php")"
+echo "[CHECK] GET /includes/audit.php -> HTTP ${AUDIT_CODE}"
+test "${AUDIT_CODE}" -eq 403
 
 PARTIALS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/modals.php")"
 echo "[CHECK] GET /partials/modals.php -> HTTP ${PARTIALS_CODE}"
@@ -49,7 +58,7 @@ grep -qi 'X-Content-Type-Options: nosniff' "${LOGIN_HEADERS}"
 grep -qi 'Content-Security-Policy:' "${LOGIN_HEADERS}"
 rm -f "${LOGIN_HEADERS}"
 
-CSRF_TOKEN="$(echo "${LOGIN_BODY}" | grep -oE 'name="csrf_token" value="[a-f0-9]{64}"' | head -n1 | sed -E 's/.*value="([a-f0-9]{64})"/\1/')"
+CSRF_TOKEN="$(extract_csrf "${LOGIN_BODY}")"
 test -n "${CSRF_TOKEN}"
 echo "[CHECK] /login.php headers & CSRF token OK"
 
@@ -57,48 +66,72 @@ echo "[CHECK] /login.php headers & CSRF token OK"
 DASHBOARD_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
   -d "csrf_token=${CSRF_TOKEN}&username=bendahara&password=PasswordUMC%232026" \
   "${BASE_URL}/login.php")"
-echo "${DASHBOARD_HTML}" | grep -q 'Saldo Akhir Aktif UMC'
+grep -q 'Saldo Akhir Aktif UMC' <<< "${DASHBOARD_HTML}"
 echo "[CHECK] Authenticated dashboard access OK"
 
 # Extract post-login rotated CSRF token
-DASH_CSRF="$(echo "${DASHBOARD_HTML}" | grep -oE 'name="csrf_token" value="[a-f0-9]{64}"' | head -n1 | sed -E 's/.*value="([a-f0-9]{64})"/\1/')"
+DASH_CSRF="$(extract_csrf "${DASHBOARD_HTML}")"
 test -n "${DASH_CSRF}"
 test "${DASH_CSRF}" != "${CSRF_TOKEN}"
 echo "[CHECK] Post-login CSRF rotation OK"
 
-# 6. SQL Backup via POST+CSRF works and excludes users table / password hashes
+# 6. Bendahara CRUD + Audit Log verification
+ADD_KAS_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_kas&nim_anggota=23.01.53.9999&nama_anggota=AuditTestUser&bulan_tagihan=Desember&nominal=25000&tanggal_bayar=2026-12-28&keterangan=SmokeTestAudit" \
+  "${BASE_URL}/index.php")"
+grep -q 'AuditTestUser' <<< "${ADD_KAS_HTML}"
+grep -q 'data-aksi="TAMBAH_KAS"' <<< "${ADD_KAS_HTML}"
+grep -q 'data-aksi="LOGIN"' <<< "${ADD_KAS_HTML}"
+
+FLAT_HTML="${ADD_KAS_HTML//$'\n'/ }"
+KAS_ID="$(grep -oE 'data-tipe="kas"[[:space:]]+data-id="[0-9]+"' <<< "${FLAT_HTML}" | sed -n '1s/.*data-id="\([0-9]*\)".*/\1/p')"
+test -n "${KAS_ID}"
+
+DEL_KAS_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=kas&id=${KAS_ID}" \
+  "${BASE_URL}/index.php")"
+grep -q 'data-aksi="HAPUS_KAS"' <<< "${DEL_KAS_HTML}"
+echo "[CHECK] Bendahara CRUD & audit trail (LOGIN, TAMBAH_KAS, HAPUS_KAS) OK"
+
+# 7. SQL Backup via POST+CSRF works and excludes users table / password hashes
 BACKUP_SQL="$(curl -fsS -b "${COOKIE_JAR}" \
   -d "csrf_token=${DASH_CSRF}&aksi=backup_sql" \
   "${BASE_URL}/index.php")"
-echo "${BACKUP_SQL}" | grep -q 'uang_kas'
-echo "${BACKUP_SQL}" | grep -q 'transaksi_umum'
-if echo "${BACKUP_SQL}" | grep -qi 'password_hash'; then
+grep -q 'uang_kas' <<< "${BACKUP_SQL}"
+grep -q 'transaksi_umum' <<< "${BACKUP_SQL}"
+if grep -qi 'password_hash' <<< "${BACKUP_SQL}"; then
   echo "[FAIL] SQL backup exposed password_hash!" >&2
   exit 1
 fi
 echo "[CHECK] SQL backup excludes users/password_hash OK"
 
-# 7. Export Excel/CSV works
+# 8. Export Excel/CSV works
 CSV_OUT="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?export=excel")"
-echo "${CSV_OUT}" | grep -q 'LAPORAN KEUANGAN UMC'
+grep -q 'LAPORAN KEUANGAN UMC' <<< "${CSV_OUT}"
 echo "[CHECK] CSV export OK"
 
-# 8. Logout clears session
+# 9. Logout clears session
 curl -fsS -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" "${BASE_URL}/logout.php" > /dev/null
 POST_LOGOUT_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' "${BASE_URL}/index.php")"
 test "${POST_LOGOUT_CODE}" -eq 302
 echo "[CHECK] Logout session teardown OK"
 
-# 9. Ketua login, RBAC 403 on bendahara-only POST, and self-service password change E2E
+# 10. Ketua login, audit log visibility, RBAC 403 on bendahara-only POST, and self-service password change E2E
 KETUA_LOGIN_BODY="$(curl -fsS -c "${COOKIE_JAR}" "${BASE_URL}/login.php")"
-KETUA_LOGIN_CSRF="$(echo "${KETUA_LOGIN_BODY}" | grep -oE 'name="csrf_token" value="[a-f0-9]{64}"' | head -n1 | sed -E 's/.*value="([a-f0-9]{64})"/\1/')"
+KETUA_LOGIN_CSRF="$(extract_csrf "${KETUA_LOGIN_BODY}")"
 test -n "${KETUA_LOGIN_CSRF}"
 
 KETUA_DASH="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
   -d "csrf_token=${KETUA_LOGIN_CSRF}&username=ketua&password=PasswordUMC%232026" \
   "${BASE_URL}/login.php")"
-echo "${KETUA_DASH}" | grep -q 'modalGantiPassword'
-KETUA_CSRF="$(echo "${KETUA_DASH}" | grep -oE 'name="csrf_token" value="[a-f0-9]{64}"' | head -n1 | sed -E 's/.*value="([a-f0-9]{64})"/\1/')"
+grep -q 'modalGantiPassword' <<< "${KETUA_DASH}"
+grep -q 'modalAuditLog' <<< "${KETUA_DASH}"
+grep -q 'data-aksi="BACKUP_SQL"' <<< "${KETUA_DASH}"
+grep -q 'data-aksi="EXPORT_CSV"' <<< "${KETUA_DASH}"
+grep -q 'data-aksi="LOGOUT"' <<< "${KETUA_DASH}"
+echo "[CHECK] Ketua can inspect full read-only Audit Log OK"
+
+KETUA_CSRF="$(extract_csrf "${KETUA_DASH}")"
 test -n "${KETUA_CSRF}"
 
 # Ketua must still get 403 on bendahara-only POST actions
@@ -112,32 +145,33 @@ echo "[CHECK] Ketua RBAC 403 on bendahara-only POST OK"
 WEAK_RESP="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
   -d "csrf_token=${KETUA_CSRF}&aksi=ganti_password&password_lama=PasswordUMC%232026&password_baru=lemah&konfirmasi_password=lemah" \
   "${BASE_URL}/index.php")"
-echo "${WEAK_RESP}" | grep -q 'minimal terdiri dari 8 karakter'
+grep -q 'minimal terdiri dari 8 karakter' <<< "${WEAK_RESP}"
 
-# Change password to a new strong password (and verify CSRF rotates)
+# Change password to a new strong password (and verify CSRF rotates & audit logs GANTI_PASSWORD)
 CHANGE_RESP="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
   -d "csrf_token=${KETUA_CSRF}&aksi=ganti_password&password_lama=PasswordUMC%232026&password_baru=KetuaBaru%232027&konfirmasi_password=KetuaBaru%232027" \
   "${BASE_URL}/index.php")"
-echo "${CHANGE_RESP}" | grep -q 'Password akun Anda berhasil diperbarui'
-KETUA_CSRF_ROTATED="$(echo "${CHANGE_RESP}" | grep -oE 'name="csrf_token" value="[a-f0-9]{64}"' | head -n1 | sed -E 's/.*value="([a-f0-9]{64})"/\1/')"
+grep -q 'Password akun Anda berhasil diperbarui' <<< "${CHANGE_RESP}"
+grep -q 'data-aksi="GANTI_PASSWORD"' <<< "${CHANGE_RESP}"
+KETUA_CSRF_ROTATED="$(extract_csrf "${CHANGE_RESP}")"
 test -n "${KETUA_CSRF_ROTATED}"
 test "${KETUA_CSRF_ROTATED}" != "${KETUA_CSRF}"
-echo "[CHECK] Ketua self-service password change & CSRF rotation OK"
+echo "[CHECK] Ketua self-service password change, CSRF rotation & audit log OK"
 
 # Logout and verify login with new password works, then restore default password
 curl -fsS -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" "${BASE_URL}/logout.php" > /dev/null
 RELOGIN_PAGE="$(curl -fsS -c "${COOKIE_JAR}" "${BASE_URL}/login.php")"
-RELOGIN_CSRF="$(echo "${RELOGIN_PAGE}" | grep -oE 'name="csrf_token" value="[a-f0-9]{64}"' | head -n1 | sed -E 's/.*value="([a-f0-9]{64})"/\1/')"
+RELOGIN_CSRF="$(extract_csrf "${RELOGIN_PAGE}")"
 RELOGIN_DASH="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
   -d "csrf_token=${RELOGIN_CSRF}&username=ketua&password=KetuaBaru%232027" \
   "${BASE_URL}/login.php")"
-echo "${RELOGIN_DASH}" | grep -q 'Saldo Akhir Aktif UMC'
+grep -q 'Saldo Akhir Aktif UMC' <<< "${RELOGIN_DASH}"
 
-RESTORE_CSRF="$(echo "${RELOGIN_DASH}" | grep -oE 'name="csrf_token" value="[a-f0-9]{64}"' | head -n1 | sed -E 's/.*value="([a-f0-9]{64})"/\1/')"
+RESTORE_CSRF="$(extract_csrf "${RELOGIN_DASH}")"
 RESTORE_RESP="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
   -d "csrf_token=${RESTORE_CSRF}&aksi=ganti_password&password_lama=KetuaBaru%232027&password_baru=PasswordUMC%232026&konfirmasi_password=PasswordUMC%232026" \
   "${BASE_URL}/index.php")"
-echo "${RESTORE_RESP}" | grep -q 'Password akun Anda berhasil diperbarui'
+grep -q 'Password akun Anda berhasil diperbarui' <<< "${RESTORE_RESP}"
 curl -fsS -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" "${BASE_URL}/logout.php" > /dev/null
 echo "[CHECK] Relogin with updated password & restore OK"
 
