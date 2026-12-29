@@ -1,8 +1,11 @@
 <?php
 // src/partials/rekap_kas.php
 // Variabel yang diharapkan: $rekap_kas, $filter_bulan, $keyword, $filter_jenis, $limit_view
-$total_unik = max(1, (int)($rekap_kas['total_anggota_unik'] ?? 0));
-$has_any_member = (int)($rekap_kas['total_anggota_unik'] ?? 0) > 0;
+$anggota_aktif = (int)($rekap_kas['total_anggota_aktif'] ?? 0);
+$anggota_unik = (int)($rekap_kas['total_anggota_unik'] ?? 0);
+$denominator_basis = $anggota_aktif > 0 ? $anggota_aktif : $anggota_unik;
+$total_unik = max(1, $denominator_basis);
+$has_any_member = $denominator_basis > 0;
 ?>
 <div class="bento-card p-3 p-md-4 mb-4" id="rekapKasBulanan">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -11,7 +14,7 @@ $has_any_member = (int)($rekap_kas['total_anggota_unik'] ?? 0) > 0;
                 <i class="bi bi-calendar2-check-fill text-info me-2"></i>Rekap Status Kas Bulanan
             </h6>
             <span class="badge bg-info bg-opacity-10 text-info rounded-pill">
-                <?= (int)($rekap_kas['total_anggota_unik'] ?? 0) ?> Anggota Unik
+                <?= $anggota_aktif > 0 ? "{$anggota_aktif} Anggota Aktif" : "{$anggota_unik} Anggota Unik" ?>
             </span>
             <span class="badge bg-success bg-opacity-10 text-success rounded-pill">
                 <?= (int)($rekap_kas['bulan_aktif'] ?? 0) ?>/12 Bulan Aktif

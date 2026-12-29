@@ -40,6 +40,10 @@ AUDIT_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/includes/audit
 echo "[CHECK] GET /includes/audit.php -> HTTP ${AUDIT_CODE}"
 test "${AUDIT_CODE}" -eq 403
 
+ANGGOTA_INC_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/includes/anggota.php")"
+echo "[CHECK] GET /includes/anggota.php -> HTTP ${ANGGOTA_INC_CODE}"
+test "${ANGGOTA_INC_CODE}" -eq 403
+
 PARTIALS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/modals.php")"
 echo "[CHECK] GET /partials/modals.php -> HTTP ${PARTIALS_CODE}"
 test "${PARTIALS_CODE}" -eq 403
@@ -47,6 +51,10 @@ test "${PARTIALS_CODE}" -eq 403
 REKAP_PARTIAL_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/rekap_kas.php")"
 echo "[CHECK] GET /partials/rekap_kas.php -> HTTP ${REKAP_PARTIAL_CODE}"
 test "${REKAP_PARTIAL_CODE}" -eq 403
+
+ANGGOTA_PARTIAL_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/modal_anggota.php")"
+echo "[CHECK] GET /partials/modal_anggota.php -> HTTP ${ANGGOTA_PARTIAL_CODE}"
+test "${ANGGOTA_PARTIAL_CODE}" -eq 403
 
 CSS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/css/dashboard.css")"
 JS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/js/dashboard.js")"
@@ -116,6 +124,38 @@ DEL_KAS_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
 grep -q 'data-aksi="HAPUS_KAS"' <<< "${DEL_KAS_HTML}"
 echo "[CHECK] Bendahara CRUD & audit trail (LOGIN, TAMBAH_KAS, EDIT_KAS, HAPUS_KAS) OK"
 
+# 6B. Master Data Anggota CRUD, Duplicate NIM check, Kas Selector & Audit Trail
+grep -q 'id="modalAnggota"' <<< "${DEL_KAS_HTML}"
+grep -q 'id="pilihAnggotaKas"' <<< "${DEL_KAS_HTML}"
+
+ADD_ANGGOTA_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_anggota&nim=23.01.53.8888&nama=SmokeAnggota&divisi=Jurnalistik&status_aktif=1" \
+  "${BASE_URL}/index.php")"
+grep -q 'SmokeAnggota' <<< "${ADD_ANGGOTA_HTML}"
+grep -q 'data-aksi="TAMBAH_ANGGOTA"' <<< "${ADD_ANGGOTA_HTML}"
+grep -q 'data-nim="23.01.53.8888"' <<< "${ADD_ANGGOTA_HTML}"
+
+DUP_ANGGOTA_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_anggota&nim=23.01.53.8888&nama=SmokeAnggotaDup&divisi=Umum&status_aktif=1" \
+  "${BASE_URL}/index.php")"
+grep -q 'sudah terdaftar di master data' <<< "${DUP_ANGGOTA_HTML}"
+
+FLAT_ANGGOTA="${ADD_ANGGOTA_HTML//$'\n'/ }"
+ANGGOTA_ID="$(grep -oE 'data-tipe="anggota"[[:space:]]+data-id="[0-9]+"[[:space:]]+data-info="Anggota: SmokeAnggota' <<< "${FLAT_ANGGOTA}" | sed -n '1s/.*data-id="\([0-9]*\)".*/\1/p')"
+test -n "${ANGGOTA_ID}"
+
+EDIT_ANGGOTA_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=edit_anggota&id=${ANGGOTA_ID}&nim=23.01.53.8888&nama=SmokeAnggotaEdited&divisi=Fotografi&status_aktif=1" \
+  "${BASE_URL}/index.php")"
+grep -q 'SmokeAnggotaEdited' <<< "${EDIT_ANGGOTA_HTML}"
+grep -q 'data-aksi="EDIT_ANGGOTA"' <<< "${EDIT_ANGGOTA_HTML}"
+
+DEL_ANGGOTA_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=hapus_anggota&id=${ANGGOTA_ID}" \
+  "${BASE_URL}/index.php")"
+grep -q 'data-aksi="HAPUS_ANGGOTA"' <<< "${DEL_ANGGOTA_HTML}"
+echo "[CHECK] Master Anggota CRUD, duplicate NIM check, kas selector & audit trail OK"
+
 # 7. SQL Backup via POST+CSRF works and excludes users table / password hashes
 BACKUP_SQL="$(curl -fsS -b "${COOKIE_JAR}" \
   -d "csrf_token=${DASH_CSRF}&aksi=backup_sql" \
@@ -139,7 +179,7 @@ POST_LOGOUT_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' "$
 test "${POST_LOGOUT_CODE}" -eq 302
 echo "[CHECK] Logout session teardown OK"
 
-# 10. Ketua login, audit log visibility, RBAC 403 on bendahara-only POST, and self-service password change E2E
+# 10. Ketua login, audit log & anggota visibility, RBAC 403 on bendahara-only POST, and self-service password change E2E
 KETUA_LOGIN_BODY="$(curl -fsS -c "${COOKIE_JAR}" "${BASE_URL}/login.php")"
 KETUA_LOGIN_CSRF="$(extract_csrf "${KETUA_LOGIN_BODY}")"
 test -n "${KETUA_LOGIN_CSRF}"
@@ -149,10 +189,11 @@ KETUA_DASH="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
   "${BASE_URL}/login.php")"
 grep -q 'modalGantiPassword' <<< "${KETUA_DASH}"
 grep -q 'modalAuditLog' <<< "${KETUA_DASH}"
+grep -q 'modalAnggota' <<< "${KETUA_DASH}"
 grep -q 'data-aksi="BACKUP_SQL"' <<< "${KETUA_DASH}"
 grep -q 'data-aksi="EXPORT_CSV"' <<< "${KETUA_DASH}"
 grep -q 'data-aksi="LOGOUT"' <<< "${KETUA_DASH}"
-echo "[CHECK] Ketua can inspect full read-only Audit Log OK"
+echo "[CHECK] Ketua can inspect full read-only Audit Log & Master Anggota OK"
 
 KETUA_CSRF="$(extract_csrf "${KETUA_DASH}")"
 test -n "${KETUA_CSRF}"
@@ -162,7 +203,11 @@ RBAC_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' \
   -d "csrf_token=${KETUA_CSRF}&aksi=backup_sql" \
   "${BASE_URL}/index.php")"
 test "${RBAC_CODE}" -eq 403
-echo "[CHECK] Ketua RBAC 403 on bendahara-only POST OK"
+RBAC_ANGGOTA_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' \
+  -d "csrf_token=${KETUA_CSRF}&aksi=tambah_anggota&nim=23.01.53.7777&nama=Denied&divisi=Umum" \
+  "${BASE_URL}/index.php")"
+test "${RBAC_ANGGOTA_CODE}" -eq 403
+echo "[CHECK] Ketua RBAC 403 on bendahara-only POST (backup & anggota) OK"
 
 # Reject weak password
 WEAK_RESP="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \

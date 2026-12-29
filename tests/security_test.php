@@ -109,5 +109,16 @@ $mig002 = file_get_contents(__DIR__ . '/../docs/migrations/002_unique_uang_kas_n
 assert_true($mig002 !== false && str_contains($mig002, 'uq_uang_kas_nim_bulan'), 'Migration 002 defines unique key uq_uang_kas_nim_bulan');
 assert_true($sqlFile !== false && str_contains($sqlFile, 'uq_uang_kas_nim_bulan'), 'docs/database.sql defines unique key uq_uang_kas_nim_bulan');
 
+// 11. Master anggota helpers & schema
+assert_true(count(get_list_divisi()) >= 5 && in_array('BPH / Pengurus Inti', get_list_divisi(), true), 'get_list_divisi() returns standard UMC divisions');
+assert_true(validate_anggota_input('23.01.53.0001', 'Mikhael Putra', 'Jurnalistik') === null, 'validate_anggota_input() accepts valid member');
+assert_true(validate_anggota_input('bad-nim', 'Mikhael Putra', 'Jurnalistik') !== null, 'validate_anggota_input() rejects invalid NIM format');
+assert_true(validate_anggota_input('23.01.53.0001', '', 'Jurnalistik') !== null, 'validate_anggota_input() rejects empty name');
+$badgeAnggota = format_audit_badge('TAMBAH_ANGGOTA');
+assert_true($badgeAnggota['label'] === 'Tambah Anggota' && $badgeAnggota['group'] === 'anggota', 'format_audit_badge() maps TAMBAH_ANGGOTA correctly');
+$mig003 = file_get_contents(__DIR__ . '/../docs/migrations/003_add_anggota.sql');
+assert_true($mig003 !== false && str_contains($mig003, 'CREATE TABLE IF NOT EXISTS anggota'), 'Migration 003 defines anggota table idempotently');
+assert_true($sqlFile !== false && str_contains($sqlFile, 'CREATE TABLE IF NOT EXISTS anggota'), 'docs/database.sql includes anggota table');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

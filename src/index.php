@@ -34,6 +34,9 @@ $limit_view = isset($_GET['limit']) && $_GET['limit'] === 'all' ? 'all' : '50';
 $daftar_kas = get_daftar_kas($pdo, $keyword, $filter_bulan, $limit_view);
 $daftar_transaksi = get_daftar_transaksi($pdo, $keyword, $filter_jenis, $limit_view);
 $rekap_kas = get_rekap_kas_bulanan($pdo, $list_bulan);
+$daftar_anggota = get_daftar_anggota($pdo);
+$daftar_anggota_aktif = get_daftar_anggota($pdo, true);
+$list_divisi = get_list_divisi();
 $daftar_audit = get_audit_logs($pdo, 100);
 
 $csrf_token = generate_csrf_token();
