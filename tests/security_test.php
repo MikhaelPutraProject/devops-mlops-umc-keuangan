@@ -95,5 +95,19 @@ $migSql = file_get_contents(__DIR__ . '/../docs/migrations/001_add_audit_logs.sq
 assert_true($migSql !== false && str_contains($migSql, 'CREATE TABLE IF NOT EXISTS audit_logs'), 'Migration 001 defines audit_logs idempotently');
 assert_true($sqlFile !== false && str_contains($sqlFile, 'CREATE TABLE IF NOT EXISTS audit_logs'), 'docs/database.sql includes audit_logs table');
 
+// 10. Monthly kas summary & duplicate-prevention schema
+$rekapSample = build_rekap_kas_map([
+    ['bulan_tagihan' => 'Desember', 'jumlah_anggota' => 3, 'jumlah_transaksi' => 3, 'total_nominal' => 45000],
+    ['bulan_tagihan' => 'Januari', 'jumlah_anggota' => 2, 'jumlah_transaksi' => 2, 'total_nominal' => 30000],
+], get_list_bulan());
+assert_true(count($rekapSample['per_bulan']) === 12, 'build_rekap_kas_map() always returns all 12 months');
+assert_true($rekapSample['bulan_aktif'] === 2 && $rekapSample['total_bayar_bulanan'] === 5, 'build_rekap_kas_map() calculates active months and total payments');
+assert_true($rekapSample['per_bulan'][0]['bulan'] === 'Januari' && $rekapSample['per_bulan'][0]['total_nominal'] === 30000.0, 'build_rekap_kas_map() preserves calendar month ordering');
+assert_true($rekapSample['per_bulan'][1]['bulan'] === 'Februari' && $rekapSample['per_bulan'][1]['jumlah_anggota'] === 0, 'build_rekap_kas_map() zero-fills months without payments');
+
+$mig002 = file_get_contents(__DIR__ . '/../docs/migrations/002_unique_uang_kas_nim_bulan.sql');
+assert_true($mig002 !== false && str_contains($mig002, 'uq_uang_kas_nim_bulan'), 'Migration 002 defines unique key uq_uang_kas_nim_bulan');
+assert_true($sqlFile !== false && str_contains($sqlFile, 'uq_uang_kas_nim_bulan'), 'docs/database.sql defines unique key uq_uang_kas_nim_bulan');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);
