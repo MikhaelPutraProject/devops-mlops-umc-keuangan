@@ -36,10 +36,30 @@
     }
 
     function bukaHapus(tipe, id, infoText) {
+        const aksiInput = document.getElementById('hapusAksi');
+        if (aksiInput) {
+            aksiInput.value = tipe === 'anggota' ? 'hapus_anggota' : 'hapus_data';
+        }
         document.getElementById('hapusTipe').value = tipe;
         document.getElementById('hapusId').value = id;
         document.getElementById('hapusInfoText').textContent = infoText;
         bootstrap.Modal.getOrCreateInstance(document.getElementById('modalHapus')).show();
+    }
+
+    function resetFormAnggota() {
+        const form = document.getElementById('formAnggota');
+        if (!form) return;
+        form.reset();
+        const aksi = document.getElementById('anggotaAksi');
+        const idInput = document.getElementById('anggotaId');
+        const title = document.getElementById('anggotaFormTitle');
+        const btnSimpan = document.getElementById('btnSimpanAnggota');
+        const btnBatal = document.getElementById('btnBatalEditAnggota');
+        if (aksi) aksi.value = 'tambah_anggota';
+        if (idInput) idInput.value = '';
+        if (title) title.innerHTML = '<i class="bi bi-person-plus-fill text-info me-1"></i>Tambah Anggota Baru';
+        if (btnSimpan) btnSimpan.textContent = 'Simpan Anggota';
+        if (btnBatal) btnBatal.classList.add('d-none');
     }
 
     document.addEventListener('click', function (event) {
@@ -71,6 +91,36 @@
             return;
         }
 
+        const editAnggotaBtn = event.target.closest('.js-edit-anggota-btn');
+        if (editAnggotaBtn) {
+            const d = editAnggotaBtn.dataset;
+            const aksi = document.getElementById('anggotaAksi');
+            const idInput = document.getElementById('anggotaId');
+            const nimInput = document.getElementById('anggotaNim');
+            const namaInput = document.getElementById('anggotaNama');
+            const divisiSelect = document.getElementById('anggotaDivisi');
+            const statusSelect = document.getElementById('anggotaStatus');
+            const title = document.getElementById('anggotaFormTitle');
+            const btnSimpan = document.getElementById('btnSimpanAnggota');
+            const btnBatal = document.getElementById('btnBatalEditAnggota');
+
+            if (aksi) aksi.value = 'edit_anggota';
+            if (idInput) idInput.value = d.id || '';
+            if (nimInput) nimInput.value = d.nim || '';
+            if (namaInput) namaInput.value = d.nama || '';
+            if (divisiSelect && d.divisi) {
+                divisiSelect.value = d.divisi;
+            }
+            if (statusSelect && d.status !== undefined) {
+                statusSelect.value = d.status;
+            }
+            if (title) title.innerHTML = '<i class="bi bi-pencil-square text-warning me-1"></i>Edit Data Anggota';
+            if (btnSimpan) btnSimpan.textContent = 'Simpan Perubahan';
+            if (btnBatal) btnBatal.classList.remove('d-none');
+            if (namaInput) namaInput.focus();
+            return;
+        }
+
         const togglePwdBtn = event.target.closest('.js-toggle-password');
         if (togglePwdBtn) {
             const targetId = togglePwdBtn.dataset.target;
@@ -93,6 +143,56 @@
             bukaHapus(d.tipe, d.id, d.info);
         }
     });
+
+    // Selector Master Anggota pada modal Tambah Uang Kas (isi otomatis NIM & Nama)
+    const pilihAnggotaKas = document.getElementById('pilihAnggotaKas');
+    const kasNimInput = document.getElementById('kasNimInput');
+    const kasNamaInput = document.getElementById('kasNamaInput');
+    if (pilihAnggotaKas && kasNimInput && kasNamaInput) {
+        pilihAnggotaKas.addEventListener('change', function () {
+            const selected = pilihAnggotaKas.options[pilihAnggotaKas.selectedIndex];
+            if (!selected || !selected.value) return;
+            kasNimInput.value = selected.dataset.nim || '';
+            kasNamaInput.value = selected.dataset.nama || '';
+        });
+    }
+
+    // Reset mode edit & filter pada modal Master Anggota
+    const btnBatalEditAnggota = document.getElementById('btnBatalEditAnggota');
+    if (btnBatalEditAnggota) {
+        btnBatalEditAnggota.addEventListener('click', resetFormAnggota);
+    }
+    const modalAnggota = document.getElementById('modalAnggota');
+    if (modalAnggota) {
+        modalAnggota.addEventListener('hidden.bs.modal', resetFormAnggota);
+    }
+
+    const anggotaSearchInput = document.getElementById('anggotaSearchInput');
+    const anggotaStatusFilter = document.getElementById('anggotaStatusFilter');
+    const anggotaCountBadge = document.getElementById('anggotaCountBadge');
+
+    function filterAnggota() {
+        const rows = document.querySelectorAll('#anggotaTable tbody tr.anggota-row');
+        if (!rows.length) return;
+        const q = (anggotaSearchInput ? anggotaSearchInput.value : '').trim().toLowerCase();
+        const st = anggotaStatusFilter ? anggotaStatusFilter.value : '';
+        let visible = 0;
+
+        rows.forEach(function (row) {
+            const matchStatus = st === '' || row.dataset.status === st;
+            const matchSearch = q === '' || (row.dataset.search || '').indexOf(q) !== -1;
+            const show = matchStatus && matchSearch;
+            row.classList.toggle('d-none', !show);
+            if (show) visible++;
+        });
+
+        if (anggotaCountBadge) {
+            anggotaCountBadge.textContent = visible + ' Total';
+        }
+    }
+
+    if (anggotaSearchInput) anggotaSearchInput.addEventListener('input', filterAnggota);
+    if (anggotaStatusFilter) anggotaStatusFilter.addEventListener('change', filterAnggota);
 
     // Indikator kekuatan password & kecocokan konfirmasi pada modal Ganti Password
     const pwdBaru = document.getElementById('pwdBaru');
