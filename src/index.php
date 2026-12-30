@@ -99,6 +99,7 @@ $csrf_token = generate_csrf_token();
     <?php require __DIR__ . '/partials/stat_cards.php'; ?>
     <?php require __DIR__ . '/partials/rekap_kas.php'; ?>
     <?php require __DIR__ . '/partials/charts.php'; ?>
+    <?php require __DIR__ . '/partials/budget_alerts.php'; ?>
 
     <!-- Bar Pencarian, Filter Rentang Tanggal, Sorting, Active Filter Chips, & Tambah Data -->
     <div class="bento-card p-3 p-md-4 mb-4">
