@@ -159,6 +159,7 @@
                             <option value="kas">Uang Kas Anggota</option>
                             <option value="transaksi">Arus Kas Umum</option>
                             <option value="anggota">Master Anggota</option>
+                            <option value="anggaran">Anggaran Bulanan</option>
                             <option value="export">Export &amp; Backup</option>
                         </select>
                     </div>
@@ -225,6 +226,7 @@
 </div>
 
 <?php require __DIR__ . '/modal_anggota.php'; ?>
+<?php require __DIR__ . '/modal_anggaran.php'; ?>
 
 <?php if ($role === 'bendahara'): ?>
 <!-- 3. Modal Pop-up Tambah Data Baru (Tab Uang Kas & Arus Kas) -->

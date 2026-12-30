@@ -77,6 +77,17 @@
                 <i class="bi bi-people-fill me-1"></i> Anggota
             </button>
 
+            <?php
+            $budget_alert_count = (int)($budget_monitoring['summary']['count_melebihi'] ?? 0)
+                + (int)($budget_monitoring['summary']['count_peringatan'] ?? 0);
+            ?>
+            <button type="button" id="btnNavAnggaran" class="btn btn-sm btn-outline-warning rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalAnggaran">
+                <i class="bi bi-sliders2-vertical me-1"></i> Anggaran
+                <?php if ($budget_alert_count > 0): ?>
+                    <span class="badge bg-danger text-white rounded-pill ms-1"><?= $budget_alert_count ?></span>
+                <?php endif; ?>
+            </button>
+
             <button type="button" class="btn btn-sm btn-outline-light rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalAuditLog">
                 <i class="bi bi-journal-text me-1"></i> Audit Log
             </button>

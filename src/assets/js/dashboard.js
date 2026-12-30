@@ -65,7 +65,13 @@
     function bukaHapus(tipe, id, infoText) {
         const aksiInput = document.getElementById('hapusAksi');
         if (aksiInput) {
-            aksiInput.value = tipe === 'anggota' ? 'hapus_anggota' : 'hapus_data';
+            if (tipe === 'anggota') {
+                aksiInput.value = 'hapus_anggota';
+            } else if (tipe === 'anggaran') {
+                aksiInput.value = 'hapus_anggaran';
+            } else {
+                aksiInput.value = 'hapus_data';
+            }
         }
         document.getElementById('hapusTipe').value = tipe;
         document.getElementById('hapusId').value = id;
@@ -86,6 +92,24 @@
         if (idInput) idInput.value = '';
         if (title) title.innerHTML = '<i class="bi bi-person-plus-fill text-info me-1"></i>Tambah Anggota Baru';
         if (btnSimpan) btnSimpan.textContent = 'Simpan Anggota';
+        if (btnBatal) btnBatal.classList.add('d-none');
+    }
+
+    function resetFormAnggaran() {
+        const form = document.getElementById('formAnggaran');
+        if (!form) return;
+        form.reset();
+        const aksi = document.getElementById('anggaranAksi');
+        const idInput = document.getElementById('anggaranId');
+        const batasInput = document.getElementById('anggaranBatas');
+        const title = document.getElementById('anggaranFormTitle');
+        const btnSimpan = document.getElementById('btnSimpanAnggaran');
+        const btnBatal = document.getElementById('btnBatalEditAnggaran');
+        if (aksi) aksi.value = 'tambah_anggaran';
+        if (idInput) idInput.value = '';
+        if (batasInput) syncNominalPreview(batasInput);
+        if (title) title.innerHTML = '<i class="bi bi-plus-circle-fill text-warning me-1"></i>Tambah Batas Anggaran Baru';
+        if (btnSimpan) btnSimpan.textContent = 'Simpan';
         if (btnBatal) btnBatal.classList.add('d-none');
     }
 
@@ -157,6 +181,37 @@
             if (btnSimpan) btnSimpan.textContent = 'Simpan Perubahan';
             if (btnBatal) btnBatal.classList.remove('d-none');
             if (namaInput) namaInput.focus();
+            return;
+        }
+
+        const editAnggaranBtn = event.target.closest('.js-edit-anggaran-btn');
+        if (editAnggaranBtn) {
+            const d = editAnggaranBtn.dataset;
+            const aksi = document.getElementById('anggaranAksi');
+            const idInput = document.getElementById('anggaranId');
+            const katInput = document.getElementById('anggaranKategori');
+            const bulanSelect = document.getElementById('anggaranBulan');
+            const tahunInput = document.getElementById('anggaranTahun');
+            const batasInput = document.getElementById('anggaranBatas');
+            const catInput = document.getElementById('anggaranCatatan');
+            const title = document.getElementById('anggaranFormTitle');
+            const btnSimpan = document.getElementById('btnSimpanAnggaran');
+            const btnBatal = document.getElementById('btnBatalEditAnggaran');
+
+            if (aksi) aksi.value = 'edit_anggaran';
+            if (idInput) idInput.value = d.id || '';
+            if (katInput) katInput.value = d.kategori || '';
+            if (bulanSelect && d.bulan) bulanSelect.value = d.bulan;
+            if (tahunInput && d.tahun) tahunInput.value = d.tahun;
+            if (batasInput) {
+                batasInput.value = d.batas || '';
+                syncNominalPreview(batasInput);
+            }
+            if (catInput) catInput.value = d.catatan === '-' ? '' : (d.catatan || '');
+            if (title) title.innerHTML = '<i class="bi bi-pencil-square text-warning me-1"></i>Edit Batas Anggaran';
+            if (btnSimpan) btnSimpan.textContent = 'Update';
+            if (btnBatal) btnBatal.classList.remove('d-none');
+            if (batasInput) batasInput.focus();
             return;
         }
 
@@ -243,6 +298,43 @@
 
     if (anggotaSearchInput) anggotaSearchInput.addEventListener('input', filterAnggota);
     if (anggotaStatusFilter) anggotaStatusFilter.addEventListener('change', filterAnggota);
+
+    // Reset mode edit & filter pada modal Anggaran Bulanan
+    const btnBatalEditAnggaran = document.getElementById('btnBatalEditAnggaran');
+    if (btnBatalEditAnggaran) {
+        btnBatalEditAnggaran.addEventListener('click', resetFormAnggaran);
+    }
+    const modalAnggaran = document.getElementById('modalAnggaran');
+    if (modalAnggaran) {
+        modalAnggaran.addEventListener('hidden.bs.modal', resetFormAnggaran);
+    }
+
+    const anggaranSearchInput = document.getElementById('anggaranSearchInput');
+    const anggaranLevelFilter = document.getElementById('anggaranLevelFilter');
+    const anggaranCountBadge = document.getElementById('anggaranCountBadge');
+
+    function filterAnggaran() {
+        const rows = document.querySelectorAll('#anggaranTable tbody tr.anggaran-row');
+        if (!rows.length) return;
+        const q = (anggaranSearchInput ? anggaranSearchInput.value : '').trim().toLowerCase();
+        const lvl = anggaranLevelFilter ? anggaranLevelFilter.value : '';
+        let visible = 0;
+
+        rows.forEach(function (row) {
+            const matchLevel = lvl === '' || row.dataset.level === lvl;
+            const matchSearch = q === '' || (row.dataset.search || '').indexOf(q) !== -1;
+            const show = matchLevel && matchSearch;
+            row.classList.toggle('d-none', !show);
+            if (show) visible++;
+        });
+
+        if (anggaranCountBadge) {
+            anggaranCountBadge.textContent = visible + ' Pagu';
+        }
+    }
+
+    if (anggaranSearchInput) anggaranSearchInput.addEventListener('input', filterAnggaran);
+    if (anggaranLevelFilter) anggaranLevelFilter.addEventListener('change', filterAnggaran);
 
     // Indikator kekuatan password & kecocokan konfirmasi pada modal Ganti Password
     const pwdBaru = document.getElementById('pwdBaru');
