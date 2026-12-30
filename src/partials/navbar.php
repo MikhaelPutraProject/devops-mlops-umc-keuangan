@@ -19,8 +19,48 @@
                 <i class="bi bi-stars me-1"></i><?= e($role) ?>
             </span>
 
-            <a href="index.php?export=excel" class="btn btn-sm btn-outline-success rounded-pill px-3">
-                <i class="bi bi-file-earmark-spreadsheet-fill me-1"></i> Download Excel
+            <?php
+            $export_filtered_url = build_query_url(
+                $current_filters ?? [],
+                ['export' => 'excel', 'scope' => 'filtered'],
+                ['page_kas', 'page_trx', 'limit']
+            );
+            $print_query = build_query_url(
+                $current_filters ?? [],
+                ['scope' => !empty($has_active_filter) ? 'filtered' : 'all'],
+                ['page_kas', 'page_trx', 'limit']
+            );
+            $print_report_url = preg_replace('/^index\.php/', 'laporan_cetak.php', $print_query);
+            ?>
+            <div class="dropdown">
+                <button class="btn btn-sm btn-outline-success rounded-pill px-3 dropdown-toggle" type="button" id="dropdownExportExcel" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="bi bi-file-earmark-spreadsheet-fill me-1"></i> Export Excel
+                </button>
+                <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-end border border-secondary border-opacity-25 rounded-4 shadow-lg p-2" aria-labelledby="dropdownExportExcel">
+                    <li>
+                        <a class="dropdown-item rounded-3 py-2 small d-flex align-items-center justify-content-between gap-2" href="<?= e($export_filtered_url) ?>">
+                            <span><i class="bi bi-funnel-fill text-info me-2"></i>Export Data Terfilter</span>
+                            <?php if (!empty($has_active_filter)): ?>
+                                <span class="badge bg-info bg-opacity-25 text-info rounded-pill">Aktif</span>
+                            <?php endif; ?>
+                        </a>
+                    </li>
+                    <li>
+                        <a class="dropdown-item rounded-3 py-2 small" href="index.php?export=excel&amp;scope=all">
+                            <i class="bi bi-table text-success me-2"></i>Export Semua Keuangan
+                        </a>
+                    </li>
+                    <li><hr class="dropdown-divider border-secondary border-opacity-25 my-1"></li>
+                    <li>
+                        <a class="dropdown-item rounded-3 py-2 small" href="index.php?export=anggota">
+                            <i class="bi bi-people-fill text-primary me-2"></i>Export Master Anggota
+                        </a>
+                    </li>
+                </ul>
+            </div>
+
+            <a href="<?= e($print_report_url) ?>" id="btnNavPrintReport" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-light rounded-pill px-3" title="Buka versi cetak resmi A4 / Simpan PDF">
+                <i class="bi bi-printer-fill me-1"></i> Cetak PDF
             </a>
 
             <?php if ($role === 'bendahara'): ?>
@@ -32,6 +72,10 @@
                     </button>
                 </form>
             <?php endif; ?>
+
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalAnggota">
+                <i class="bi bi-people-fill me-1"></i> Anggota
+            </button>
 
             <button type="button" class="btn btn-sm btn-outline-light rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalAuditLog">
                 <i class="bi bi-journal-text me-1"></i> Audit Log
