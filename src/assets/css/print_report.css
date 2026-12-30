@@ -1,0 +1,341 @@
+/* src/assets/css/print_report.css */
+/* Tata letak laporan resmi A4 siap cetak / Simpan PDF (UKM UMC) */
+
+:root {
+    --ink-primary: #0f172a;
+    --ink-secondary: #475569;
+    --line-subtle: #cbd5e1;
+    --accent-navy: #1e3a8a;
+    --surface-muted: #f8fafc;
+}
+
+body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #0f172a;
+    color: var(--ink-primary);
+    margin: 0;
+    padding: 0;
+}
+
+.report-toolbar {
+    background: rgba(15, 23, 42, 0.94);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+}
+
+.report-canvas {
+    padding: 24px 16px 48px;
+}
+
+.report-sheet {
+    max-width: 210mm;
+    min-height: 297mm;
+    margin: 0 auto;
+    background: #ffffff;
+    color: var(--ink-primary);
+    padding: 18mm 16mm;
+    border-radius: 10px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+/* Kop Surat Resmi */
+.letterhead {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding-bottom: 12px;
+    border-bottom: 3px solid var(--ink-primary);
+    position: relative;
+}
+
+.letterhead::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -6px;
+    border-bottom: 1px solid var(--ink-primary);
+}
+
+.letterhead-emblem {
+    width: 60px;
+    height: 60px;
+    border-radius: 12px;
+    background: var(--accent-navy);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    font-weight: 800;
+    flex-shrink: 0;
+}
+
+.letterhead-text h1 {
+    font-size: 1.15rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    margin: 0 0 2px;
+    color: var(--ink-primary);
+}
+
+.letterhead-text .org-sub {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--accent-navy);
+    margin: 0 0 2px;
+}
+
+.letterhead-text .org-addr {
+    font-size: 0.75rem;
+    color: var(--ink-secondary);
+    margin: 0;
+}
+
+/* Judul & Metadata */
+.report-title-block {
+    text-align: center;
+    margin: 22px 0 16px;
+}
+
+.report-title-block h2 {
+    font-size: 1.08rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin: 0 0 4px;
+}
+
+.report-doc-number {
+    font-size: 0.8rem;
+    color: var(--ink-secondary);
+    font-weight: 600;
+}
+
+.meta-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 20px;
+    background: var(--surface-muted);
+    border: 1px solid var(--line-subtle);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 0.78rem;
+    margin-bottom: 18px;
+}
+
+.meta-item strong {
+    color: var(--ink-primary);
+}
+
+.meta-item span {
+    color: var(--ink-secondary);
+}
+
+/* Ringkasan Keuangan */
+.summary-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.summary-box {
+    border: 1px solid var(--line-subtle);
+    border-radius: 8px;
+    padding: 10px 12px;
+    background: #ffffff;
+}
+
+.summary-box.summary-highlight {
+    background: #eff6ff;
+    border-color: #93c5fd;
+}
+
+.summary-label {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--ink-secondary);
+    margin-bottom: 4px;
+    font-weight: 700;
+}
+
+.summary-value {
+    font-size: 0.94rem;
+    font-weight: 800;
+    color: var(--ink-primary);
+}
+
+.summary-sub {
+    font-size: 0.7rem;
+    color: var(--ink-secondary);
+    margin-top: 2px;
+}
+
+/* Tabel Laporan */
+.section-heading {
+    font-size: 0.88rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    color: var(--accent-navy);
+    margin: 18px 0 8px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--line-subtle);
+}
+
+.report-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.76rem;
+    margin-bottom: 14px;
+}
+
+.report-table th,
+.report-table td {
+    border: 1px solid #cbd5e1;
+    padding: 6px 8px;
+    vertical-align: top;
+}
+
+.report-table thead th {
+    background: #f1f5f9;
+    color: var(--ink-primary);
+    font-weight: 700;
+    text-align: left;
+}
+
+.report-table tbody tr:nth-child(even) {
+    background: #f8fafc;
+}
+
+.report-table tfoot td {
+    background: #eef2ff;
+    font-weight: 700;
+}
+
+.text-end {
+    text-align: right;
+}
+
+.text-center {
+    text-align: center;
+}
+
+.badge-arus {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.badge-masuk {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.badge-keluar {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+/* Blok Tanda Tangan */
+.signature-section {
+    margin-top: 30px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+
+.signature-date {
+    text-align: right;
+    font-size: 0.82rem;
+    margin-bottom: 16px;
+}
+
+.signature-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 32px;
+    text-align: center;
+    font-size: 0.82rem;
+}
+
+.signature-space {
+    height: 68px;
+}
+
+.signature-name {
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+.signature-role {
+    font-size: 0.74rem;
+    color: var(--ink-secondary);
+}
+
+.report-footer-note {
+    margin-top: 24px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--line-subtle);
+    font-size: 0.7rem;
+    color: var(--ink-secondary);
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+@media (max-width: 768px) {
+    .report-sheet {
+        padding: 16px;
+    }
+    .meta-grid,
+    .summary-grid {
+        grid-template-columns: repeat(1, minmax(0, 1fr));
+    }
+}
+
+@media print {
+    @page {
+        size: A4 portrait;
+        margin: 12mm 12mm 14mm 12mm;
+    }
+
+    body {
+        background: #ffffff !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    .no-print {
+        display: none !important;
+    }
+
+    .report-canvas {
+        padding: 0 !important;
+    }
+
+    .report-sheet {
+        max-width: none !important;
+        min-height: auto !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+    }
+
+    .report-table thead {
+        display: table-header-group;
+    }
+
+    .report-table tr,
+    .summary-grid,
+    .signature-section {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+}
