@@ -5,6 +5,7 @@ require_once __DIR__ . '/audit.php';
 require_once __DIR__ . '/anggota.php';
 require_once __DIR__ . '/export.php';
 require_once __DIR__ . '/analytics.php';
+require_once __DIR__ . '/anggaran.php';
 
 /**
  * Daftar bulan standar Indonesia untuk tagihan uang kas.
@@ -653,6 +654,11 @@ function handle_dashboard_post(PDO $pdo, int $user_id, array $list_bulan): void 
     }
 
     if (handle_anggota_post($pdo, $user_id, $actor_username, $actor_role, $aksi)) {
+        header("Location: index.php");
+        exit;
+    }
+
+    if (handle_anggaran_post($pdo, $user_id, $actor_username, $actor_role, $aksi, $list_bulan)) {
         header("Location: index.php");
         exit;
     }
