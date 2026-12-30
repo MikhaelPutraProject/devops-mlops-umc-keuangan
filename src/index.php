@@ -96,6 +96,7 @@ $csrf_token = generate_csrf_token();
 <div class="container py-4">
     <?php require __DIR__ . '/partials/stat_cards.php'; ?>
     <?php require __DIR__ . '/partials/rekap_kas.php'; ?>
+    <?php require __DIR__ . '/partials/charts.php'; ?>
 
     <!-- Bar Pencarian, Filter Rentang Tanggal, Sorting, Active Filter Chips, & Tambah Data -->
     <div class="bento-card p-3 p-md-4 mb-4">
@@ -375,6 +376,8 @@ $csrf_token = generate_csrf_token();
 <?php require __DIR__ . '/partials/modals.php'; ?>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="assets/js/dashboard.js"></script>
+<script src="assets/js/charts.js"></script>
 </body>
 </html>
