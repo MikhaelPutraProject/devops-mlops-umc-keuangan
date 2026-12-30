@@ -3,6 +3,7 @@
 // Fungsi helper keuangan, query dashboard, export CSV/SQL, dan handler POST
 require_once __DIR__ . '/audit.php';
 require_once __DIR__ . '/anggota.php';
+require_once __DIR__ . '/export.php';
 
 /**
  * Daftar bulan standar Indonesia untuk tagihan uang kas.
@@ -508,65 +509,6 @@ function get_rekap_kas_bulanan(PDO $pdo, array $list_bulan): array {
     $rekap['total_anggota_aktif'] = count_anggota_aktif($pdo);
 
     return $rekap;
-}
-
-/**
- * Stream laporan keuangan dalam format CSV kompatibel Microsoft Excel (dengan sanitasi formula injection).
- */
-function export_laporan_csv(PDO $pdo): void {
-    log_audit(
-        $pdo,
-        isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null,
-        (string)($_SESSION['username'] ?? 'unknown'),
-        (string)($_SESSION['role'] ?? 'unknown'),
-        'EXPORT_CSV',
-        'laporan',
-        null,
-        'Mengunduh laporan keuangan format Excel/CSV'
-    );
-
-    header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename=Laporan_Keuangan_UMC_' . date('Y-m-d_His') . '.csv');
-    $output = fopen('php://output', 'w');
-    fprintf($output, chr(0xEF) . chr(0xBB) . chr(0xBF)); // UTF-8 BOM agar rapi di Microsoft Excel
-
-    fputcsv($output, ['LAPORAN KEUANGAN UMC (UNISBANK MEDIA CENTER)']);
-    fputcsv($output, ['Tanggal Unduh:', date('d-m-Y H:i:s')]);
-    fputcsv($output, []);
-
-    fputcsv($output, ['=== A. DATA PEMBAYARAN UANG KAS ANGGOTA ===']);
-    fputcsv($output, ['No', 'Tanggal Bayar', 'NIM Anggota', 'Nama Anggota', 'Bulan Tagihan', 'Nominal (Rp)', 'Keterangan']);
-    $stmtKasExp = $pdo->query("SELECT * FROM uang_kas ORDER BY tanggal_bayar DESC, id DESC");
-    $no = 1;
-    while ($r = $stmtKasExp->fetch()) {
-        fputcsv($output, [
-            $no++,
-            csv_safe($r['tanggal_bayar']),
-            csv_safe($r['nim_anggota']),
-            csv_safe($r['nama_anggota']),
-            csv_safe($r['bulan_tagihan']),
-            $r['nominal'],
-            csv_safe($r['keterangan']),
-        ]);
-    }
-
-    fputcsv($output, []);
-    fputcsv($output, ['=== B. DATA ARUS KAS (UANG MASUK & UANG KELUAR) ===']);
-    fputcsv($output, ['No', 'Tanggal Transaksi', 'Jenis Arus', 'Kategori', 'Nominal (Rp)', 'Deskripsi Lengkap']);
-    $stmtTrxExp = $pdo->query("SELECT * FROM transaksi_umum ORDER BY tanggal DESC, id DESC");
-    $no2 = 1;
-    while ($r = $stmtTrxExp->fetch()) {
-        fputcsv($output, [
-            $no2++,
-            csv_safe($r['tanggal']),
-            strtoupper(csv_safe($r['jenis'])),
-            csv_safe($r['kategori']),
-            $r['nominal'],
-            csv_safe($r['deskripsi']),
-        ]);
-    }
-    fclose($output);
-    exit;
 }
 
 /**
