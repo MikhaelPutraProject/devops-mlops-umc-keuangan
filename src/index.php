@@ -70,6 +70,7 @@ $active_filter_chips = build_active_filter_chips($current_filters, $sort_options
 $has_active_filter = !empty($active_filter_chips);
 
 $rekap_kas = get_rekap_kas_bulanan($pdo, $list_bulan);
+$chart_analytics = get_dashboard_analytics($pdo, $list_bulan, $tanggal_dari, $tanggal_sampai);
 $daftar_anggota = get_daftar_anggota($pdo);
 $daftar_anggota_aktif = get_daftar_anggota($pdo, true);
 $list_divisi = get_list_divisi();

@@ -4,6 +4,7 @@
 require_once __DIR__ . '/audit.php';
 require_once __DIR__ . '/anggota.php';
 require_once __DIR__ . '/export.php';
+require_once __DIR__ . '/analytics.php';
 
 /**
  * Daftar bulan standar Indonesia untuk tagihan uang kas.
