@@ -13,9 +13,13 @@ $flash = get_flash_messages();
 $pesan_sukses = $flash['sukses'];
 $pesan_error = $flash['error'];
 
-// 1. Fitur Export Excel / CSV (Bendahara & Ketua, mendukung filter aktif atau semua data)
-if (isset($_GET['export']) && $_GET['export'] === 'excel') {
-    export_laporan_csv($pdo, $_GET);
+// 1. Fitur Export Excel / CSV (Bendahara & Ketua: laporan terfilter/penuh & daftar Master Anggota)
+if (isset($_GET['export'])) {
+    if ($_GET['export'] === 'excel') {
+        export_laporan_csv($pdo, $_GET);
+    } elseif ($_GET['export'] === 'anggota') {
+        export_anggota_csv($pdo);
+    }
 }
 
 // 2. Proses Ganti Password (Semua Role), Backup SQL, & CRUD (Khusus Bendahara via POST + CSRF)

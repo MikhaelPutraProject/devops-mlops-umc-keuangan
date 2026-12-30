@@ -238,3 +238,56 @@ function export_laporan_csv(PDO $pdo, array $raw_filters = []): void {
     fclose($output);
     exit;
 }
+
+/**
+ * Stream daftar Master Anggota UKM UMC dalam format CSV kompatibel Microsoft Excel.
+ */
+function export_anggota_csv(PDO $pdo): void {
+    $daftar_anggota = get_daftar_anggota($pdo);
+    $jumlah_aktif = 0;
+    $jumlah_nonaktif = 0;
+    foreach ($daftar_anggota as $ag) {
+        if ((int)($ag['status_aktif'] ?? 0) === 1) {
+            $jumlah_aktif++;
+        } else {
+            $jumlah_nonaktif++;
+        }
+    }
+
+    log_audit(
+        $pdo,
+        isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null,
+        (string)($_SESSION['username'] ?? 'unknown'),
+        (string)($_SESSION['role'] ?? 'unknown'),
+        'EXPORT_CSV',
+        'anggota',
+        null,
+        'Mengunduh daftar Master Anggota UMC format Excel/CSV (' . count($daftar_anggota) . ' anggota)'
+    );
+
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename=Master_Anggota_UMC_' . date('Y-m-d_His') . '.csv');
+    $output = fopen('php://output', 'w');
+    fprintf($output, chr(0xEF) . chr(0xBB) . chr(0xBF));
+
+    fputcsv($output, ['DAFTAR MASTER ANGGOTA UMC (UNISBANK MEDIA CENTER)']);
+    fputcsv($output, ['Tanggal Unduh:', date('d-m-Y H:i:s')]);
+    fputcsv($output, ['Total Anggota:', count($daftar_anggota), 'Aktif: ' . $jumlah_aktif, 'Nonaktif: ' . $jumlah_nonaktif]);
+    fputcsv($output, []);
+
+    fputcsv($output, ['No', 'NIM', 'Nama Lengkap', 'Divisi', 'Status', 'Tanggal Terdaftar']);
+    $no = 1;
+    foreach ($daftar_anggota as $ag) {
+        fputcsv($output, [
+            $no++,
+            csv_safe($ag['nim']),
+            csv_safe($ag['nama']),
+            csv_safe($ag['divisi']),
+            (int)($ag['status_aktif'] ?? 0) === 1 ? 'Aktif' : 'Nonaktif',
+            csv_safe($ag['created_at'] ?? '-'),
+        ]);
+    }
+
+    fclose($output);
+    exit;
+}
