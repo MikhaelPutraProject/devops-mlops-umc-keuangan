@@ -158,6 +158,7 @@
                             <option value="auth">Autentikasi &amp; Akun</option>
                             <option value="kas">Uang Kas Anggota</option>
                             <option value="transaksi">Arus Kas Umum</option>
+                            <option value="anggota">Master Anggota</option>
                             <option value="export">Export &amp; Backup</option>
                         </select>
                     </div>
@@ -223,6 +224,8 @@
     </div>
 </div>
 
+<?php require __DIR__ . '/modal_anggota.php'; ?>
+
 <?php if ($role === 'bendahara'): ?>
 <!-- 3. Modal Pop-up Tambah Data Baru (Tab Uang Kas & Arus Kas) -->
 <div class="modal fade" id="modalTambah" tabindex="-1">
@@ -253,13 +256,30 @@
                             <input type="hidden" name="csrf_token" value="<?= e($csrf_token) ?>">
                             <input type="hidden" name="aksi" value="tambah_kas">
                             <div class="row g-3">
+                                <?php if (!empty($daftar_anggota_aktif)): ?>
+                                <div class="col-12">
+                                    <label class="form-label small text-info fw-semibold" for="pilihAnggotaKas">
+                                        <i class="bi bi-person-check-fill me-1"></i>Pilih Cepat dari Master Anggota Aktif (Opsional)
+                                    </label>
+                                    <select id="pilihAnggotaKas" class="form-select">
+                                        <option value="">-- Pilih anggota untuk isi NIM &amp; Nama otomatis (atau ketik manual) --</option>
+                                        <?php foreach ($daftar_anggota_aktif as $ag): ?>
+                                            <option value="<?= (int)$ag['id'] ?>"
+                                                    data-nim="<?= e($ag['nim']) ?>"
+                                                    data-nama="<?= e($ag['nama']) ?>">
+                                                <?= e($ag['nim']) ?> — <?= e($ag['nama']) ?> (<?= e($ag['divisi']) ?>)
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <?php endif; ?>
                                 <div class="col-md-5">
-                                    <label class="form-label small text-secondary">NIM Anggota</label>
-                                    <input type="text" name="nim_anggota" class="form-control" placeholder="23.01.53.xxxx" required>
+                                    <label class="form-label small text-secondary" for="kasNimInput">NIM Anggota</label>
+                                    <input type="text" name="nim_anggota" id="kasNimInput" class="form-control" placeholder="23.01.53.xxxx" required>
                                 </div>
                                 <div class="col-md-7">
-                                    <label class="form-label small text-secondary">Nama Lengkap Anggota</label>
-                                    <input type="text" name="nama_anggota" class="form-control" placeholder="Contoh: Mikhael Putra Wijaya" required>
+                                    <label class="form-label small text-secondary" for="kasNamaInput">Nama Lengkap Anggota</label>
+                                    <input type="text" name="nama_anggota" id="kasNamaInput" class="form-control" placeholder="Contoh: Mikhael Putra Wijaya" required>
                                 </div>
                                 <div class="col-md-4">
                                     <label class="form-label small text-secondary">Bulan Kas</label>
@@ -441,7 +461,7 @@
                 <p class="text-danger small mb-4">Tindakan ini tidak dapat dibatalkan.</p>
                 <form method="POST" action="index.php">
                     <input type="hidden" name="csrf_token" value="<?= e($csrf_token) ?>">
-                    <input type="hidden" name="aksi" value="hapus_data">
+                    <input type="hidden" name="aksi" id="hapusAksi" value="hapus_data">
                     <input type="hidden" name="tipe" id="hapusTipe">
                     <input type="hidden" name="id" id="hapusId">
                     <div class="d-flex gap-2">

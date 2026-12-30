@@ -59,6 +59,19 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
+-- 5. Tabel Master Data Anggota UKM UMC
+CREATE TABLE IF NOT EXISTS anggota (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    nim VARCHAR(25) NOT NULL UNIQUE,
+    nama VARCHAR(100) NOT NULL,
+    divisi VARCHAR(60) NOT NULL DEFAULT 'Umum',
+    status_aktif TINYINT(1) NOT NULL DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_anggota_status (status_aktif),
+    INDEX idx_anggota_nama (nama)
+) ENGINE=InnoDB;
+
 -- Data Akun Default:
 -- Username: bendahara | Password: PasswordUMC#2026
 -- Username: ketua     | Password: PasswordUMC#2026
@@ -66,3 +79,9 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 INSERT IGNORE INTO users (username, nama_lengkap, password_hash, role) VALUES
 ('bendahara', 'Bendahara UMC', '$2y$10$gWGY3OjVEJJ9VZ4Gq.OhKe82cdhP0GxqQLByz.7F6SX5mrAaM3YV.', 'bendahara'),
 ('ketua', 'Ketua UKM UMC', '$2y$10$gWGY3OjVEJJ9VZ4Gq.OhKe82cdhP0GxqQLByz.7F6SX5mrAaM3YV.', 'ketua');
+
+-- Data Awal Master Anggota UMC
+INSERT IGNORE INTO anggota (nim, nama, divisi, status_aktif) VALUES
+('23.01.53.0001', 'Mikhael Putra Wijaya', 'BPH / Pengurus Inti', 1),
+('23.01.53.0011', 'Putri Della Jasiska', 'BPH / Pengurus Inti', 1),
+('23.01.53.0025', 'Imam Pandu Samputa', 'Videografi & Editing', 1);
