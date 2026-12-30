@@ -158,6 +158,7 @@
                             <option value="auth">Autentikasi &amp; Akun</option>
                             <option value="kas">Uang Kas Anggota</option>
                             <option value="transaksi">Arus Kas Umum</option>
+                            <option value="anggota">Master Anggota</option>
                             <option value="export">Export &amp; Backup</option>
                         </select>
                     </div>
@@ -223,6 +224,8 @@
     </div>
 </div>
 
+<?php require __DIR__ . '/modal_anggota.php'; ?>
+
 <?php if ($role === 'bendahara'): ?>
 <!-- 3. Modal Pop-up Tambah Data Baru (Tab Uang Kas & Arus Kas) -->
 <div class="modal fade" id="modalTambah" tabindex="-1">
@@ -253,13 +256,30 @@
                             <input type="hidden" name="csrf_token" value="<?= e($csrf_token) ?>">
                             <input type="hidden" name="aksi" value="tambah_kas">
                             <div class="row g-3">
+                                <?php if (!empty($daftar_anggota_aktif)): ?>
+                                <div class="col-12">
+                                    <label class="form-label small text-info fw-semibold" for="pilihAnggotaKas">
+                                        <i class="bi bi-person-check-fill me-1"></i>Pilih Cepat dari Master Anggota Aktif (Opsional)
+                                    </label>
+                                    <select id="pilihAnggotaKas" class="form-select">
+                                        <option value="">-- Pilih anggota untuk isi NIM &amp; Nama otomatis (atau ketik manual) --</option>
+                                        <?php foreach ($daftar_anggota_aktif as $ag): ?>
+                                            <option value="<?= (int)$ag['id'] ?>"
+                                                    data-nim="<?= e($ag['nim']) ?>"
+                                                    data-nama="<?= e($ag['nama']) ?>">
+                                                <?= e($ag['nim']) ?> — <?= e($ag['nama']) ?> (<?= e($ag['divisi']) ?>)
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <?php endif; ?>
                                 <div class="col-md-5">
-                                    <label class="form-label small text-secondary">NIM Anggota</label>
-                                    <input type="text" name="nim_anggota" class="form-control" placeholder="23.01.53.xxxx" required>
+                                    <label class="form-label small text-secondary" for="kasNimInput">NIM Anggota</label>
+                                    <input type="text" name="nim_anggota" id="kasNimInput" class="form-control" placeholder="23.01.53.xxxx" required>
                                 </div>
                                 <div class="col-md-7">
-                                    <label class="form-label small text-secondary">Nama Lengkap Anggota</label>
-                                    <input type="text" name="nama_anggota" class="form-control" placeholder="Contoh: Mikhael Putra Wijaya" required>
+                                    <label class="form-label small text-secondary" for="kasNamaInput">Nama Lengkap Anggota</label>
+                                    <input type="text" name="nama_anggota" id="kasNamaInput" class="form-control" placeholder="Contoh: Mikhael Putra Wijaya" required>
                                 </div>
                                 <div class="col-md-4">
                                     <label class="form-label small text-secondary">Bulan Kas</label>
@@ -270,8 +290,17 @@
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label small text-secondary">Nominal (Rp)</label>
-                                    <input type="number" name="nominal" class="form-control" min="1000" step="500" placeholder="15000" required>
+                                    <label class="form-label small text-secondary" for="kasNominalInput">Nominal (Rp)</label>
+                                    <input type="number" id="kasNominalInput" name="nominal" class="form-control js-nominal-input" data-preview-target="kasNominalPreview" min="1000" step="500" placeholder="15000" required>
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mt-1">
+                                        <span class="small text-info fw-semibold js-nominal-preview" id="kasNominalPreview">Format: Rp 0</span>
+                                        <div class="d-flex gap-1" role="group" aria-label="Nominal cepat kas">
+                                            <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="kasNominalInput" data-nominal="10000" style="font-size:0.72rem;">10k</button>
+                                            <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="kasNominalInput" data-nominal="15000" style="font-size:0.72rem;">15k</button>
+                                            <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="kasNominalInput" data-nominal="20000" style="font-size:0.72rem;">20k</button>
+                                            <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="kasNominalInput" data-nominal="25000" style="font-size:0.72rem;">25k</button>
+                                        </div>
+                                    </div>
                                 </div>
                                 <div class="col-md-4">
                                     <label class="form-label small text-secondary">Tanggal Bayar</label>
@@ -306,8 +335,17 @@
                                     <input type="text" name="kategori" class="form-control" placeholder="Dana Kemahasiswaan / Sewa Kamera / Konsumsi" required>
                                 </div>
                                 <div class="col-md-6">
-                                    <label class="form-label small text-secondary">Nominal (Rp)</label>
-                                    <input type="number" name="nominal" class="form-control" min="1000" step="500" placeholder="100000" required>
+                                    <label class="form-label small text-secondary" for="trxNominalInput">Nominal (Rp)</label>
+                                    <input type="number" id="trxNominalInput" name="nominal" class="form-control js-nominal-input" data-preview-target="trxNominalPreview" min="1000" step="500" placeholder="100000" required>
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mt-1">
+                                        <span class="small text-info fw-semibold js-nominal-preview" id="trxNominalPreview">Format: Rp 0</span>
+                                        <div class="d-flex gap-1" role="group" aria-label="Nominal cepat transaksi">
+                                            <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="trxNominalInput" data-nominal="25000" style="font-size:0.72rem;">25k</button>
+                                            <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="trxNominalInput" data-nominal="50000" style="font-size:0.72rem;">50k</button>
+                                            <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="trxNominalInput" data-nominal="100000" style="font-size:0.72rem;">100k</button>
+                                            <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="trxNominalInput" data-nominal="250000" style="font-size:0.72rem;">250k</button>
+                                        </div>
+                                    </div>
                                 </div>
                                 <div class="col-md-6">
                                     <label class="form-label small text-secondary">Tanggal Transaksi</label>
@@ -360,8 +398,16 @@
                             </select>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small text-secondary">Nominal (Rp)</label>
-                            <input type="number" name="nominal" id="editKasNominal" class="form-control" min="1000" required>
+                            <label class="form-label small text-secondary" for="editKasNominal">Nominal (Rp)</label>
+                            <input type="number" name="nominal" id="editKasNominal" class="form-control js-nominal-input" data-preview-target="editKasNominalPreview" min="1000" required>
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mt-1">
+                                <span class="small text-warning fw-semibold js-nominal-preview" id="editKasNominalPreview">Format: Rp 0</span>
+                                <div class="d-flex gap-1" role="group" aria-label="Nominal cepat edit kas">
+                                    <button type="button" class="btn btn-outline-warning btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="editKasNominal" data-nominal="10000" style="font-size:0.72rem;">10k</button>
+                                    <button type="button" class="btn btn-outline-warning btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="editKasNominal" data-nominal="15000" style="font-size:0.72rem;">15k</button>
+                                    <button type="button" class="btn btn-outline-warning btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="editKasNominal" data-nominal="20000" style="font-size:0.72rem;">20k</button>
+                                </div>
+                            </div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small text-secondary">Tanggal Bayar</label>
@@ -407,8 +453,9 @@
                             <input type="text" name="kategori" id="editTrxKategori" class="form-control" required>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small text-secondary">Nominal (Rp)</label>
-                            <input type="number" name="nominal" id="editTrxNominal" class="form-control" min="1000" required>
+                            <label class="form-label small text-secondary" for="editTrxNominal">Nominal (Rp)</label>
+                            <input type="number" name="nominal" id="editTrxNominal" class="form-control js-nominal-input" data-preview-target="editTrxNominalPreview" min="1000" required>
+                            <div class="small text-warning fw-semibold mt-1 js-nominal-preview" id="editTrxNominalPreview">Format: Rp 0</div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small text-secondary">Tanggal</label>
@@ -441,7 +488,7 @@
                 <p class="text-danger small mb-4">Tindakan ini tidak dapat dibatalkan.</p>
                 <form method="POST" action="index.php">
                     <input type="hidden" name="csrf_token" value="<?= e($csrf_token) ?>">
-                    <input type="hidden" name="aksi" value="hapus_data">
+                    <input type="hidden" name="aksi" id="hapusAksi" value="hapus_data">
                     <input type="hidden" name="tipe" id="hapusTipe">
                     <input type="hidden" name="id" id="hapusId">
                     <div class="d-flex gap-2">
