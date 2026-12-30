@@ -92,6 +92,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $csrf_token = generate_csrf_token();
+$is_timeout = isset($_GET['pesan']) && $_GET['pesan'] === 'timeout';
+$is_locked_error = ($error !== '' && str_contains(strtolower($error), 'dikunci'));
 ?>
 <!DOCTYPE html>
 <html lang="id" data-bs-theme="dark">
@@ -102,131 +104,70 @@ $csrf_token = generate_csrf_token();
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-    <style>
-        body {
-            font-family: 'Plus Jakarta Sans', sans-serif;
-            background-color: #090d16;
-            background-image: 
-                radial-gradient(at 15% 15%, rgba(99, 102, 241, 0.28) 0px, transparent 50%),
-                radial-gradient(at 85% 85%, rgba(236, 72, 153, 0.22) 0px, transparent 50%);
-            min-height: 100vh;
-            color: #f8fafc;
-        }
-        .glass-card {
-            background: rgba(17, 24, 39, 0.75);
-            backdrop-filter: blur(20px);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 28px;
-            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
-        }
-        .brand-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            padding: 6px 14px;
-            border-radius: 999px;
-            background: rgba(99, 102, 241, 0.15);
-            border: 1px solid rgba(99, 102, 241, 0.3);
-            color: #a5b4fc;
-            font-size: 0.78rem;
-            font-weight: 600;
-        }
-        .text-gradient {
-            background: linear-gradient(135deg, #818cf8 0%, #c084fc 50%, #f472b6 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-        .form-control {
-            background: rgba(15, 23, 42, 0.75);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            border-radius: 14px;
-            padding: 12px 16px;
-            color: #fff;
-        }
-        .form-control:focus {
-            background: rgba(15, 23, 42, 0.95);
-            border-color: #818cf8;
-            box-shadow: 0 0 0 4px rgba(129, 140, 248, 0.2);
-            color: #fff;
-        }
-        .btn-neon {
-            background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #ec4899 100%);
-            border: none;
-            border-radius: 14px;
-            padding: 13px;
-            font-weight: 700;
-            color: #fff;
-            box-shadow: 0 10px 25px -5px rgba(139, 92, 246, 0.5);
-        }
-        .btn-neon:hover {
-            transform: translateY(-2px);
-            color: #fff;
-        }
-    </style>
+    <link href="assets/css/login.css" rel="stylesheet">
 </head>
 <body class="d-flex align-items-center justify-content-center p-3">
-    <div class="col-12 col-sm-10 col-md-7 col-lg-4" style="max-width: 430px;">
+    <main class="login-shell" aria-label="Formulir Login UMC Finance Hub">
         <div class="glass-card p-4 p-sm-5">
             <div class="text-center mb-4">
                 <div class="brand-pill mb-3">
-                    <i class="bi bi-shield-lock-fill"></i> SECURE WORKSPACE
+                    <i class="bi bi-shield-lock-fill" aria-hidden="true"></i> SECURE WORKSPACE
                 </div>
-                <h2 class="fw-extrabold mb-1" style="font-weight: 800;">
+                <h1 class="h2 login-title mb-1">
                     UMC <span class="text-gradient">Finance.</span>
-                </h2>
+                </h1>
                 <p class="text-secondary small mb-0">Unisbank Media Center Cashflow Portal</p>
             </div>
 
-            <?php if (isset($_GET['pesan']) && $_GET['pesan'] === 'timeout'): ?>
-                <div class="alert alert-warning border-0 rounded-4 py-2 small mb-3">Sesi berakhir. Silakan login ulang.</div>
+            <?php if ($is_timeout): ?>
+                <div class="alert alert-warning border-0 rounded-4 py-2 px-3 small mb-3 d-flex align-items-center gap-2" role="alert" aria-live="polite" id="loginTimeoutAlert">
+                    <i class="bi bi-clock-history fs-5 flex-shrink-0" aria-hidden="true"></i>
+                    <div>Sesi Anda berakhir setelah 30 menit tidak aktif. Silakan login kembali.</div>
+                </div>
             <?php endif; ?>
 
             <?php if ($error !== ''): ?>
-                <div class="alert alert-danger border-0 rounded-4 py-2 small mb-3"><?= e($error) ?></div>
+                <div class="alert alert-danger border-0 rounded-4 py-2 px-3 small mb-3 d-flex align-items-center gap-2" role="alert" aria-live="assertive" id="loginErrorAlert">
+                    <i class="bi <?= $is_locked_error ? 'bi-shield-exclamation' : 'bi-exclamation-triangle-fill' ?> fs-5 flex-shrink-0" aria-hidden="true"></i>
+                    <div><?= e($error) ?></div>
+                </div>
             <?php endif; ?>
 
-            <form method="POST" action="login.php" autocomplete="off">
+            <form method="POST" action="login.php" id="loginForm" autocomplete="on">
                 <input type="hidden" name="csrf_token" value="<?= e($csrf_token) ?>">
                 <div class="mb-3">
-                    <label class="form-label small fw-semibold text-secondary">Username</label>
+                    <label class="form-label small fw-semibold text-secondary" for="usernameInput">Username</label>
                     <div class="input-group">
-                        <span class="input-group-text bg-transparent border-secondary border-opacity-25 text-secondary" style="border-radius: 14px 0 0 14px;">
+                        <span class="input-group-text bg-transparent border-secondary border-opacity-25 text-secondary input-addon-left" aria-hidden="true">
                             <i class="bi bi-person-badge"></i>
                         </span>
-                        <input type="text" name="username" class="form-control" style="border-radius: 0 14px 14px 0;" required placeholder="bendahara / ketua">
+                        <input type="text" id="usernameInput" name="username" class="form-control input-addon-right" autocomplete="username" autofocus required placeholder="bendahara / ketua">
                     </div>
                 </div>
                 <div class="mb-4">
-                    <label class="form-label small fw-semibold text-secondary">Password</label>
+                    <label class="form-label small fw-semibold text-secondary" for="passwordInput">Password</label>
                     <div class="input-group">
-                        <span class="input-group-text bg-transparent border-secondary border-opacity-25 text-secondary" style="border-radius: 14px 0 0 14px;">
+                        <span class="input-group-text bg-transparent border-secondary border-opacity-25 text-secondary input-addon-left" aria-hidden="true">
                             <i class="bi bi-key"></i>
                         </span>
-                        <input type="password" name="password" id="passwordInput" class="form-control border-end-0" required placeholder="••••••••">
-                        <button class="btn btn-outline-secondary border-start-0 border-secondary border-opacity-25 text-secondary" type="button" id="togglePassword" style="border-radius: 0 14px 14px 0;">
-                            <i class="bi bi-eye" id="eyeIcon"></i>
+                        <input type="password" name="password" id="passwordInput" class="form-control border-end-0" autocomplete="current-password" required placeholder="••••••••">
+                        <button class="btn btn-outline-secondary border-start-0 border-secondary border-opacity-25 text-secondary input-addon-right" type="button" id="togglePassword" aria-label="Tampilkan atau sembunyikan password" aria-pressed="false">
+                            <i class="bi bi-eye" id="eyeIcon" aria-hidden="true"></i>
                         </button>
                     </div>
                 </div>
-                <button type="submit" class="btn btn-neon w-100">
-                    Masuk ke Dashboard <i class="bi bi-arrow-right-short fs-5 align-middle"></i>
+                <button type="submit" id="btnLoginSubmit" class="btn btn-neon w-100">
+                    Masuk ke Dashboard <i class="bi bi-arrow-right-short fs-5 align-middle" aria-hidden="true"></i>
                 </button>
             </form>
+
+            <div class="login-security-note text-center pt-3 mt-4">
+                <i class="bi bi-lock-fill text-info me-1" aria-hidden="true"></i>
+                Dilindungi proteksi brute-force (5x percobaan) &amp; sesi otomatis 30 menit.
+            </div>
         </div>
-    </div>
+    </main>
 
-    <script>
-        // Fitur Ikon Mata Show/Hide Password
-        const togglePassword = document.getElementById('togglePassword');
-        const passwordInput = document.getElementById('passwordInput');
-        const eyeIcon = document.getElementById('eyeIcon');
-
-        togglePassword.addEventListener('click', function () {
-            const type = passwordInput.getAttribute('type') === 'password' ? 'text' : 'password';
-            passwordInput.setAttribute('type', type);
-            eyeIcon.classList.toggle('bi-eye');
-            eyeIcon.classList.toggle('bi-eye-slash');
-        });
-    </script>
+    <script src="assets/js/login.js"></script>
 </body>
 </html>

@@ -93,14 +93,18 @@ JS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/js/dashboa
 CHARTS_JS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/js/charts.js")"
 PRINT_CSS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/css/print_report.css")"
 PRINT_JS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/js/print_report.js")"
-echo "[CHECK] Static assets CSS=${CSS_CODE}, JS=${JS_CODE}, CHARTS_JS=${CHARTS_JS_CODE}, PRINT_CSS=${PRINT_CSS_CODE}, PRINT_JS=${PRINT_JS_CODE}"
+LOGIN_CSS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/css/login.css")"
+LOGIN_JS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/js/login.js")"
+echo "[CHECK] Static assets CSS=${CSS_CODE}, JS=${JS_CODE}, CHARTS_JS=${CHARTS_JS_CODE}, PRINT_CSS=${PRINT_CSS_CODE}, PRINT_JS=${PRINT_JS_CODE}, LOGIN_CSS=${LOGIN_CSS_CODE}, LOGIN_JS=${LOGIN_JS_CODE}"
 test "${CSS_CODE}" -eq 200
 test "${JS_CODE}" -eq 200
 test "${CHARTS_JS_CODE}" -eq 200
 test "${PRINT_CSS_CODE}" -eq 200
 test "${PRINT_JS_CODE}" -eq 200
+test "${LOGIN_CSS_CODE}" -eq 200
+test "${LOGIN_JS_CODE}" -eq 200
 
-# 4. Login page headers & CSRF token extraction
+# 4. Login page headers, external assets, accessibility, timeout feedback & CSRF token extraction
 LOGIN_HEADERS="$(mktemp)"
 LOGIN_BODY="$(curl -fsS -c "${COOKIE_JAR}" -D "${LOGIN_HEADERS}" "${BASE_URL}/login.php")"
 grep -qi 'X-Frame-Options: DENY' "${LOGIN_HEADERS}"
@@ -109,15 +113,29 @@ grep -qi 'Content-Security-Policy:' "${LOGIN_HEADERS}"
 grep -qi "img-src 'self' data: blob:" "${LOGIN_HEADERS}"
 rm -f "${LOGIN_HEADERS}"
 
+grep -q 'assets/css/login.css' <<< "${LOGIN_BODY}"
+grep -q 'assets/js/login.js' <<< "${LOGIN_BODY}"
+grep -q 'for="usernameInput"' <<< "${LOGIN_BODY}"
+grep -q 'aria-label="Tampilkan atau sembunyikan password"' <<< "${LOGIN_BODY}"
+if grep -q '<style>' <<< "${LOGIN_BODY}" || grep -q '<script>' <<< "${LOGIN_BODY}"; then
+  echo "[FAIL] /login.php still contains inline <style> or <script>!" >&2
+  exit 1
+fi
+
+TIMEOUT_BODY="$(curl -fsS "${BASE_URL}/login.php?pesan=timeout")"
+grep -q 'id="loginTimeoutAlert"' <<< "${TIMEOUT_BODY}"
+
 CSRF_TOKEN="$(extract_csrf "${LOGIN_BODY}")"
 test -n "${CSRF_TOKEN}"
-echo "[CHECK] /login.php headers & CSRF token OK"
+echo "[CHECK] /login.php headers, external CSS/JS, accessibility, timeout alert & CSRF token OK"
 
 # 5. Authenticate as bendahara
 DASHBOARD_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
   -d "csrf_token=${CSRF_TOKEN}&username=bendahara&password=PasswordUMC%232026" \
   "${BASE_URL}/login.php")"
 grep -q 'Saldo Akhir Aktif UMC' <<< "${DASHBOARD_HTML}"
+grep -q 'id="btnNavbarToggler"' <<< "${DASHBOARD_HTML}"
+grep -q 'id="umcMainNavbar"' <<< "${DASHBOARD_HTML}"
 grep -q 'id="rekapKasBulanan"' <<< "${DASHBOARD_HTML}"
 echo "[CHECK] Authenticated dashboard & Rekap Kas Bulanan access OK"
 

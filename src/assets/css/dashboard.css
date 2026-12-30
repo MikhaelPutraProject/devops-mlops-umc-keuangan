@@ -198,3 +198,59 @@ body {
     border-color: rgba(255, 255, 255, 0.06);
     color: #475569;
 }
+
+/* Aksesibilitas fokus keyboard */
+a:focus-visible,
+button:focus-visible,
+.form-control:focus-visible,
+.form-select:focus-visible {
+    outline: 2px solid #818cf8;
+    outline-offset: 2px;
+}
+
+/* Responsivitas Mobile & Tablet */
+.table-responsive {
+    -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 991.98px) {
+    .navbar-actions {
+        padding: 12px;
+        border-radius: 18px;
+        background: rgba(15, 23, 42, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .navbar-actions .btn,
+    .navbar-actions .dropdown,
+    .navbar-actions form {
+        flex: 1 1 auto;
+    }
+
+    .navbar-actions .dropdown .btn,
+    .navbar-actions form .btn {
+        width: 100%;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .bento-card,
+    .bento-hero {
+        border-radius: 18px;
+    }
+
+    .modal-content {
+        border-radius: 20px;
+    }
+
+    .table-custom {
+        font-size: 0.82rem;
+    }
+
+    .custom-toast-backdrop {
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        max-width: none;
+    }
+}
