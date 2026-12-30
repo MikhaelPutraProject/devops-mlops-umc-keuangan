@@ -155,5 +155,41 @@ assert_true($urlRemoved === 'index.php?q=UMC&limit=10', 'build_query_url() remov
 $chips = build_active_filter_chips(['q' => 'Budi', 'bulan' => 'Januari', 'jenis' => 'masuk', 'dari' => '2026-01-01', 'sampai' => '', 'sort' => 'nominal_desc', 'limit' => '10'], get_sort_options());
 assert_true(count($chips) === 6 && $chips[0]['key'] === 'q' && $chips[2]['value'] === 'Uang Masuk' && !str_contains($chips[1]['remove_url'], 'bulan='), 'build_active_filter_chips() generates accurate chips and individual remove URLs');
 
+// 14. Export CSV filter normalization, summary totals & metadata
+$expFiltered = normalize_export_filters([
+    'scope'  => 'filtered',
+    'q'      => 'Della',
+    'bulan'  => 'April',
+    'jenis'  => 'keluar',
+    'dari'   => '2026-04-30',
+    'sampai' => '2026-04-01',
+    'sort'   => 'nominal_desc',
+]);
+assert_true($expFiltered['bulan'] === 'April' && $expFiltered['dari'] === '2026-04-01' && $expFiltered['sampai'] === '2026-04-30', 'normalize_export_filters() validates & normalizes reversed dates');
+assert_true(has_export_filters($expFiltered), 'has_export_filters() detects active export filters');
+
+$expAll = normalize_export_filters(['scope' => 'all', 'q' => 'ignored', 'bulan' => 'April']);
+assert_true($expAll['q'] === '' && $expAll['bulan'] === '' && !has_export_filters($expAll), 'normalize_export_filters() clears filters when scope=all');
+
+$expSummary = compute_export_summary(
+    [['nominal' => 15000], ['nominal' => 25000]],
+    [
+        ['jenis' => 'masuk', 'nominal' => 100000],
+        ['jenis' => 'keluar', 'nominal' => 30000],
+    ]
+);
+assert_true(
+    $expSummary['jumlah_kas'] === 2 &&
+    $expSummary['total_kas'] === 40000.0 &&
+    $expSummary['total_masuk'] === 100000.0 &&
+    $expSummary['total_keluar'] === 30000.0 &&
+    $expSummary['saldo_bersih'] === 110000.0,
+    'compute_export_summary() calculates totals and net balance accurately'
+);
+
+$metaFiltered = format_export_filter_metadata($expFiltered);
+assert_true(str_contains($metaFiltered, 'Kata Kunci: Della') && str_contains($metaFiltered, 'Bulan Kas: April') && str_contains($metaFiltered, 'Periode: 2026-04-01 s/d 2026-04-30'), 'format_export_filter_metadata() describes active filters');
+assert_true(format_export_filter_metadata($expAll) === 'Tanpa Filter (Seluruh Data)', 'format_export_filter_metadata() returns default label when unfiltered');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

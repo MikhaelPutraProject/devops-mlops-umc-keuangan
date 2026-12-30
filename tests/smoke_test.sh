@@ -44,6 +44,10 @@ ANGGOTA_INC_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/includes
 echo "[CHECK] GET /includes/anggota.php -> HTTP ${ANGGOTA_INC_CODE}"
 test "${ANGGOTA_INC_CODE}" -eq 403
 
+EXPORT_INC_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/includes/export.php")"
+echo "[CHECK] GET /includes/export.php -> HTTP ${EXPORT_INC_CODE}"
+test "${EXPORT_INC_CODE}" -eq 403
+
 PARTIALS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/modals.php")"
 echo "[CHECK] GET /partials/modals.php -> HTTP ${PARTIALS_CODE}"
 test "${PARTIALS_CODE}" -eq 403
@@ -244,10 +248,44 @@ if grep -qi 'password_hash' <<< "${BACKUP_SQL}"; then
 fi
 echo "[CHECK] SQL backup excludes users/password_hash OK"
 
-# 8. Export Excel/CSV works
-CSV_OUT="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?export=excel")"
-grep -q 'LAPORAN KEUANGAN UMC' <<< "${CSV_OUT}"
-echo "[CHECK] CSV export OK"
+# 8. Export Excel/CSV (Filtered + Summary Totals + Full + Master Anggota)
+grep -q 'id="dropdownExportExcel"' <<< "${DASHBOARD_HTML}"
+
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_kas&nim_anggota=23.01.53.9501&nama_anggota=ExportTestApril&bulan_tagihan=April&nominal=20000&tanggal_bayar=2026-04-10&keterangan=CsvApril" \
+  "${BASE_URL}/index.php" > /dev/null
+EXP_BOTH_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_kas&nim_anggota=23.01.53.9502&nama_anggota=ExportTestMei&bulan_tagihan=Mei&nominal=35000&tanggal_bayar=2026-05-10&keterangan=CsvMei" \
+  "${BASE_URL}/index.php")"
+
+CSV_FILTERED="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?export=excel&scope=filtered&bulan=April&dari=2026-04-01&sampai=2026-04-30")"
+grep -q 'LAPORAN KEUANGAN UMC' <<< "${CSV_FILTERED}"
+grep -q 'Data Terfilter' <<< "${CSV_FILTERED}"
+grep -q 'Bulan Kas: April' <<< "${CSV_FILTERED}"
+grep -q 'ExportTestApril' <<< "${CSV_FILTERED}"
+grep -q 'SUBTOTAL UANG KAS' <<< "${CSV_FILTERED}"
+grep -q 'RINGKASAN KEUANGAN PERIODE' <<< "${CSV_FILTERED}"
+if grep -q 'ExportTestMei' <<< "${CSV_FILTERED}"; then
+  echo "[FAIL] Filtered CSV export leaked out-of-filter row ExportTestMei!" >&2
+  exit 1
+fi
+
+CSV_ALL="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?export=excel&scope=all")"
+grep -q 'Seluruh Data' <<< "${CSV_ALL}"
+grep -q 'ExportTestApril' <<< "${CSV_ALL}"
+grep -q 'ExportTestMei' <<< "${CSV_ALL}"
+
+CSV_ANGGOTA="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?export=anggota")"
+grep -q 'DAFTAR MASTER ANGGOTA UMC' <<< "${CSV_ANGGOTA}"
+grep -q 'Mikhael Putra Wijaya' <<< "${CSV_ANGGOTA}"
+
+FLAT_EXP="${EXP_BOTH_HTML//$'\n'/ }"
+EXP_APR_ID="$(grep -oE 'data-tipe="kas"[[:space:]]+data-id="[0-9]+"[[:space:]]+data-info="Uang Kas: ExportTestApril' <<< "${FLAT_EXP}" | sed -n '1s/.*data-id="\([0-9]*\)".*/\1/p')"
+EXP_MEI_ID="$(grep -oE 'data-tipe="kas"[[:space:]]+data-id="[0-9]+"[[:space:]]+data-info="Uang Kas: ExportTestMei' <<< "${FLAT_EXP}" | sed -n '1s/.*data-id="\([0-9]*\)".*/\1/p')"
+test -n "${EXP_APR_ID}" && test -n "${EXP_MEI_ID}"
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=kas&id=${EXP_APR_ID}" "${BASE_URL}/index.php" > /dev/null
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=kas&id=${EXP_MEI_ID}" "${BASE_URL}/index.php" > /dev/null
+echo "[CHECK] CSV export (filtered, period summary totals, full & Master Anggota) OK"
 
 # 9. Logout clears session
 curl -fsS -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" "${BASE_URL}/logout.php" > /dev/null
