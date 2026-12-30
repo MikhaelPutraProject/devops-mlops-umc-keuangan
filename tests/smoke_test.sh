@@ -48,6 +48,10 @@ EXPORT_INC_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/includes/
 echo "[CHECK] GET /includes/export.php -> HTTP ${EXPORT_INC_CODE}"
 test "${EXPORT_INC_CODE}" -eq 403
 
+ANALYTICS_INC_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/includes/analytics.php")"
+echo "[CHECK] GET /includes/analytics.php -> HTTP ${ANALYTICS_INC_CODE}"
+test "${ANALYTICS_INC_CODE}" -eq 403
+
 PARTIALS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/modals.php")"
 echo "[CHECK] GET /partials/modals.php -> HTTP ${PARTIALS_CODE}"
 test "${PARTIALS_CODE}" -eq 403
@@ -64,11 +68,17 @@ PAGINATION_PARTIAL_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/p
 echo "[CHECK] GET /partials/pagination.php -> HTTP ${PAGINATION_PARTIAL_CODE}"
 test "${PAGINATION_PARTIAL_CODE}" -eq 403
 
+CHARTS_PARTIAL_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/charts.php")"
+echo "[CHECK] GET /partials/charts.php -> HTTP ${CHARTS_PARTIAL_CODE}"
+test "${CHARTS_PARTIAL_CODE}" -eq 403
+
 CSS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/css/dashboard.css")"
 JS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/js/dashboard.js")"
-echo "[CHECK] Static assets CSS=${CSS_CODE}, JS=${JS_CODE}"
+CHARTS_JS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/js/charts.js")"
+echo "[CHECK] Static assets CSS=${CSS_CODE}, JS=${JS_CODE}, CHARTS_JS=${CHARTS_JS_CODE}"
 test "${CSS_CODE}" -eq 200
 test "${JS_CODE}" -eq 200
+test "${CHARTS_JS_CODE}" -eq 200
 
 # 4. Login page headers & CSRF token extraction
 LOGIN_HEADERS="$(mktemp)"
@@ -76,6 +86,7 @@ LOGIN_BODY="$(curl -fsS -c "${COOKIE_JAR}" -D "${LOGIN_HEADERS}" "${BASE_URL}/lo
 grep -qi 'X-Frame-Options: DENY' "${LOGIN_HEADERS}"
 grep -qi 'X-Content-Type-Options: nosniff' "${LOGIN_HEADERS}"
 grep -qi 'Content-Security-Policy:' "${LOGIN_HEADERS}"
+grep -qi "img-src 'self' data: blob:" "${LOGIN_HEADERS}"
 rm -f "${LOGIN_HEADERS}"
 
 CSRF_TOKEN="$(extract_csrf "${LOGIN_BODY}")"
@@ -286,6 +297,38 @@ test -n "${EXP_APR_ID}" && test -n "${EXP_MEI_ID}"
 curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=kas&id=${EXP_APR_ID}" "${BASE_URL}/index.php" > /dev/null
 curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=kas&id=${EXP_MEI_ID}" "${BASE_URL}/index.php" > /dev/null
 echo "[CHECK] CSV export (filtered, period summary totals, full & Master Anggota) OK"
+
+# 8B. Visual Analytics Chart.js Suite (Cashflow Bar/Line + Expense Doughnut + JSON Payload)
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_kas&nim_anggota=23.01.53.9601&nama_anggota=ChartKasUser&bulan_tagihan=Juni&nominal=25000&tanggal_bayar=2026-06-15&keterangan=ChartKasTest" \
+  "${BASE_URL}/index.php" > /dev/null
+CHART_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_transaksi&jenis=keluar&kategori=ChartTestAlat&nominal=45000&tanggal=2026-06-15&deskripsi=PengujianChart" \
+  "${BASE_URL}/index.php")"
+
+grep -q 'id="analyticsChartsSection"' <<< "${CHART_HTML}"
+grep -q 'id="analyticsChartsCollapse"' <<< "${CHART_HTML}"
+grep -q 'id="btnToggleAnalytics"' <<< "${CHART_HTML}"
+grep -q 'id="cashflowMonthlyChart"' <<< "${CHART_HTML}"
+grep -q 'id="expenseCategoryChart"' <<< "${CHART_HTML}"
+grep -q 'chart.umd.min.js' <<< "${CHART_HTML}"
+grep -q 'assets/js/charts.js' <<< "${CHART_HTML}"
+
+CHART_JSON_LINE="$(grep 'id="umcChartData"' <<< "${CHART_HTML}")"
+grep -q '"ChartTestAlat"' <<< "${CHART_JSON_LINE}"
+grep -q '45000' <<< "${CHART_JSON_LINE}"
+grep -q '25000' <<< "${CHART_JSON_LINE}"
+
+CHART_FILTERED_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?dari=2026-06-01&sampai=2026-06-30")"
+grep -q '2026-06-01 s/d 2026-06-30' <<< "${CHART_FILTERED_HTML}"
+
+FLAT_CHART="${CHART_HTML//$'\n'/ }"
+CHART_KAS_ID="$(grep -oE 'data-tipe="kas"[[:space:]]+data-id="[0-9]+"[[:space:]]+data-info="Uang Kas: ChartKasUser' <<< "${FLAT_CHART}" | sed -n '1s/.*data-id="\([0-9]*\)".*/\1/p')"
+CHART_TRX_ID="$(grep -oE 'data-tipe="transaksi"[[:space:]]+data-id="[0-9]+"[[:space:]]+data-info="Transaksi: ChartTestAlat' <<< "${FLAT_CHART}" | sed -n '1s/.*data-id="\([0-9]*\)".*/\1/p')"
+test -n "${CHART_KAS_ID}" && test -n "${CHART_TRX_ID}"
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=kas&id=${CHART_KAS_ID}" "${BASE_URL}/index.php" > /dev/null
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=transaksi&id=${CHART_TRX_ID}" "${BASE_URL}/index.php" > /dev/null
+echo "[CHECK] Visual Analytics Chart.js suite (cashflow, expense doughnut, JSON payload & period filter) OK"
 
 # 9. Logout clears session
 curl -fsS -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" "${BASE_URL}/logout.php" > /dev/null

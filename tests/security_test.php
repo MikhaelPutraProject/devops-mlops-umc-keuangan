@@ -191,5 +191,51 @@ $metaFiltered = format_export_filter_metadata($expFiltered);
 assert_true(str_contains($metaFiltered, 'Kata Kunci: Della') && str_contains($metaFiltered, 'Bulan Kas: April') && str_contains($metaFiltered, 'Periode: 2026-04-01 s/d 2026-04-30'), 'format_export_filter_metadata() describes active filters');
 assert_true(format_export_filter_metadata($expAll) === 'Tanpa Filter (Seluruh Data)', 'format_export_filter_metadata() returns default label when unfiltered');
 
+// 15. Analytics engine (monthly cashflow series, expense category doughnut & CSP)
+$series = build_monthly_cashflow_series(
+    [
+        ['bulan_tagihan' => 'Januari', 'total_nominal' => 50000],
+        ['bulan_tagihan' => 'Juni', 'total_nominal' => 30000],
+        ['bulan_tagihan' => 'InvalidMonth', 'total_nominal' => 99999],
+    ],
+    [
+        ['bulan_num' => 1, 'jenis' => 'masuk', 'total_nominal' => 100000],
+        ['bulan_num' => 1, 'jenis' => 'keluar', 'total_nominal' => 40000],
+        ['bulan_num' => 6, 'jenis' => 'keluar', 'total_nominal' => 45000],
+        ['bulan_num' => 13, 'jenis' => 'masuk', 'total_nominal' => 500000],
+        ['bulan_num' => 0, 'jenis' => 'keluar', 'total_nominal' => 500000],
+    ],
+    get_list_bulan()
+);
+assert_true(count($series['labels']) === 12 && $series['labels'][0] === 'Jan' && $series['labels'][11] === 'Des', 'build_monthly_cashflow_series() returns 12 short month labels');
+assert_true($series['kas'][0] === 50000.0 && $series['masuk'][0] === 100000.0 && $series['keluar'][0] === 40000.0 && $series['net'][0] === 110000.0, 'build_monthly_cashflow_series() computes January totals and net cashflow accurately');
+assert_true($series['kas'][5] === 30000.0 && $series['keluar'][5] === 45000.0 && $series['net'][5] === -15000.0, 'build_monthly_cashflow_series() handles negative net cashflow and ignores invalid months');
+
+$breakdown = build_expense_category_breakdown([
+    ['kategori' => 'Konsumsi', 'total_nominal' => 50000, 'jumlah_transaksi' => 2],
+    ['kategori' => 'Peralatan', 'total_nominal' => 120000, 'jumlah_transaksi' => 1],
+    ['kategori' => 'Transportasi', 'total_nominal' => 30000, 'jumlah_transaksi' => 3],
+    ['kategori' => 'ATK', 'total_nominal' => 20000, 'jumlah_transaksi' => 2],
+    ['kategori' => 'Dokumentasi', 'total_nominal' => 80000, 'jumlah_transaksi' => 1],
+    ['kategori' => '', 'total_nominal' => 99999, 'jumlah_transaksi' => 1],
+    ['kategori' => 'Nol', 'total_nominal' => 0, 'jumlah_transaksi' => 1],
+], 4);
+assert_true(
+    $breakdown['labels'] === ['Peralatan', 'Dokumentasi', 'Konsumsi', 'Lainnya'] &&
+    $breakdown['values'] === [120000.0, 80000.0, 50000.0, 50000.0] &&
+    $breakdown['counts'] === [1, 1, 2, 5] &&
+    $breakdown['total'] === 300000.0,
+    'build_expense_category_breakdown() sorts descending, rolls overflow into Lainnya, and ignores empty/zero rows'
+);
+
+$emptyBreakdown = build_expense_category_breakdown([]);
+assert_true($emptyBreakdown['labels'] === [] && $emptyBreakdown['total'] === 0.0, 'build_expense_category_breakdown() handles empty dataset safely');
+
+$secSrc = file_get_contents(__DIR__ . '/../src/config/security.php');
+assert_true(
+    str_contains($secSrc, 'https://cdn.jsdelivr.net') && str_contains($secSrc, "img-src 'self' data: blob:"),
+    'security.php CSP allows jsDelivr Chart.js script and canvas data/blob img-src'
+);
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);
