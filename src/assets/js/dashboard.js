@@ -14,12 +14,37 @@
         bootstrap.Modal.getOrCreateInstance(document.getElementById('modalDetail')).show();
     }
 
+    function formatRupiahPreview(rawValue) {
+        const num = Number(rawValue);
+        if (!Number.isFinite(num) || num <= 0) {
+            return 'Format: Rp 0';
+        }
+        return 'Format: Rp ' + Math.round(num).toLocaleString('id-ID');
+    }
+
+    function syncNominalPreview(inputEl) {
+        if (!inputEl) return;
+        const targetId = inputEl.dataset.previewTarget;
+        const previewEl = targetId ? document.getElementById(targetId) : null;
+        if (previewEl) {
+            previewEl.textContent = formatRupiahPreview(inputEl.value);
+        }
+        if (inputEl.id) {
+            const currentVal = String(Math.round(Number(inputEl.value) || 0));
+            document.querySelectorAll('.js-nominal-preset[data-target="' + inputEl.id + '"]').forEach(function (btn) {
+                btn.classList.toggle('active', currentVal !== '0' && btn.dataset.nominal === currentVal);
+            });
+        }
+    }
+
     function bukaEditKas(id, nim, nama, bulan, nominal, tanggal, ket) {
         document.getElementById('editKasId').value = id;
         document.getElementById('editKasNim').value = nim;
         document.getElementById('editKasNama').value = nama;
         document.getElementById('editKasBulan').value = bulan;
-        document.getElementById('editKasNominal').value = nominal;
+        const nominalEl = document.getElementById('editKasNominal');
+        nominalEl.value = nominal;
+        syncNominalPreview(nominalEl);
         document.getElementById('editKasTanggal').value = tanggal;
         document.getElementById('editKasKet').value = ket;
         bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEditKas')).show();
@@ -29,7 +54,9 @@
         document.getElementById('editTrxId').value = id;
         document.getElementById('editTrxJenis').value = jenis;
         document.getElementById('editTrxKategori').value = kategori;
-        document.getElementById('editTrxNominal').value = nominal;
+        const nominalEl = document.getElementById('editTrxNominal');
+        nominalEl.value = nominal;
+        syncNominalPreview(nominalEl);
         document.getElementById('editTrxTanggal').value = tanggal;
         document.getElementById('editTrxDeskripsi').value = deskripsi;
         bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEditTrx')).show();
@@ -63,6 +90,18 @@
     }
 
     document.addEventListener('click', function (event) {
+        const presetBtn = event.target.closest('.js-nominal-preset');
+        if (presetBtn) {
+            const targetId = presetBtn.dataset.target;
+            const targetInput = targetId ? document.getElementById(targetId) : null;
+            if (targetInput && presetBtn.dataset.nominal) {
+                targetInput.value = presetBtn.dataset.nominal;
+                syncNominalPreview(targetInput);
+                targetInput.focus();
+            }
+            return;
+        }
+
         const closeToastBtn = event.target.closest('.js-close-toast');
         if (closeToastBtn) {
             const toast = document.getElementById('customWebToast');
@@ -142,6 +181,17 @@
             const d = hapusBtn.dataset;
             bukaHapus(d.tipe, d.id, d.info);
         }
+    });
+
+    // Live preview format Rupiah untuk seluruh input nominal
+    document.querySelectorAll('.js-nominal-input').forEach(function (inputEl) {
+        inputEl.addEventListener('input', function () {
+            syncNominalPreview(inputEl);
+        });
+        inputEl.addEventListener('change', function () {
+            syncNominalPreview(inputEl);
+        });
+        syncNominalPreview(inputEl);
     });
 
     // Selector Master Anggota pada modal Tambah Uang Kas (isi otomatis NIM & Nama)

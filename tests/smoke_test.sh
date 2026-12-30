@@ -330,6 +330,18 @@ curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aks
 curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=transaksi&id=${CHART_TRX_ID}" "${BASE_URL}/index.php" > /dev/null
 echo "[CHECK] Visual Analytics Chart.js suite (cashflow, expense doughnut, JSON payload & period filter) OK"
 
+# 8C. Smart Currency Input (Rupiah Live Preview & Quick Nominal Presets)
+grep -q 'id="kasNominalInput"' <<< "${DASHBOARD_HTML}"
+grep -q 'id="kasNominalPreview"' <<< "${DASHBOARD_HTML}"
+grep -q 'id="trxNominalInput"' <<< "${DASHBOARD_HTML}"
+grep -q 'id="trxNominalPreview"' <<< "${DASHBOARD_HTML}"
+grep -q 'id="editKasNominalPreview"' <<< "${DASHBOARD_HTML}"
+grep -q 'id="editTrxNominalPreview"' <<< "${DASHBOARD_HTML}"
+grep -q 'data-nominal="10000"' <<< "${DASHBOARD_HTML}"
+grep -q 'data-nominal="15000"' <<< "${DASHBOARD_HTML}"
+grep -q 'data-nominal="20000"' <<< "${DASHBOARD_HTML}"
+echo "[CHECK] Smart Currency Input (Rupiah preview & quick nominal chips) OK"
+
 # 9. Logout clears session
 curl -fsS -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" "${BASE_URL}/logout.php" > /dev/null
 POST_LOGOUT_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' "${BASE_URL}/index.php")"
