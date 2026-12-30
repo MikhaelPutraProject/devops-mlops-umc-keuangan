@@ -40,9 +40,29 @@ AUDIT_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/includes/audit
 echo "[CHECK] GET /includes/audit.php -> HTTP ${AUDIT_CODE}"
 test "${AUDIT_CODE}" -eq 403
 
+ANGGOTA_INC_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/includes/anggota.php")"
+echo "[CHECK] GET /includes/anggota.php -> HTTP ${ANGGOTA_INC_CODE}"
+test "${ANGGOTA_INC_CODE}" -eq 403
+
+EXPORT_INC_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/includes/export.php")"
+echo "[CHECK] GET /includes/export.php -> HTTP ${EXPORT_INC_CODE}"
+test "${EXPORT_INC_CODE}" -eq 403
+
 PARTIALS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/modals.php")"
 echo "[CHECK] GET /partials/modals.php -> HTTP ${PARTIALS_CODE}"
 test "${PARTIALS_CODE}" -eq 403
+
+REKAP_PARTIAL_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/rekap_kas.php")"
+echo "[CHECK] GET /partials/rekap_kas.php -> HTTP ${REKAP_PARTIAL_CODE}"
+test "${REKAP_PARTIAL_CODE}" -eq 403
+
+ANGGOTA_PARTIAL_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/modal_anggota.php")"
+echo "[CHECK] GET /partials/modal_anggota.php -> HTTP ${ANGGOTA_PARTIAL_CODE}"
+test "${ANGGOTA_PARTIAL_CODE}" -eq 403
+
+PAGINATION_PARTIAL_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/pagination.php")"
+echo "[CHECK] GET /partials/pagination.php -> HTTP ${PAGINATION_PARTIAL_CODE}"
+test "${PAGINATION_PARTIAL_CODE}" -eq 403
 
 CSS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/css/dashboard.css")"
 JS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/js/dashboard.js")"
@@ -67,7 +87,8 @@ DASHBOARD_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
   -d "csrf_token=${CSRF_TOKEN}&username=bendahara&password=PasswordUMC%232026" \
   "${BASE_URL}/login.php")"
 grep -q 'Saldo Akhir Aktif UMC' <<< "${DASHBOARD_HTML}"
-echo "[CHECK] Authenticated dashboard access OK"
+grep -q 'id="rekapKasBulanan"' <<< "${DASHBOARD_HTML}"
+echo "[CHECK] Authenticated dashboard & Rekap Kas Bulanan access OK"
 
 # Extract post-login rotated CSRF token
 DASH_CSRF="$(extract_csrf "${DASHBOARD_HTML}")"
@@ -75,7 +96,7 @@ test -n "${DASH_CSRF}"
 test "${DASH_CSRF}" != "${CSRF_TOKEN}"
 echo "[CHECK] Post-login CSRF rotation OK"
 
-# 6. Bendahara CRUD + Audit Log verification
+# 6. Bendahara CRUD, Anti-Duplikasi Kas, Rekap Bulanan & Audit Log verification
 ADD_KAS_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
   -d "csrf_token=${DASH_CSRF}&aksi=tambah_kas&nim_anggota=23.01.53.9999&nama_anggota=AuditTestUser&bulan_tagihan=Desember&nominal=25000&tanggal_bayar=2026-12-28&keterangan=SmokeTestAudit" \
   "${BASE_URL}/index.php")"
@@ -84,14 +105,136 @@ grep -q 'data-aksi="TAMBAH_KAS"' <<< "${ADD_KAS_HTML}"
 grep -q 'data-aksi="LOGIN"' <<< "${ADD_KAS_HTML}"
 
 FLAT_HTML="${ADD_KAS_HTML//$'\n'/ }"
+grep -qE 'data-rekap-bulan="Desember"[[:space:]]+data-rekap-count="1"' <<< "${FLAT_HTML}"
+echo "[CHECK] Monthly summary reflects Desember = 1 lunas OK"
+
+# Duplicate kas for same NIM + same month must be rejected
+DUP_KAS_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_kas&nim_anggota=23.01.53.9999&nama_anggota=AuditTestUser&bulan_tagihan=Desember&nominal=25000&tanggal_bayar=2026-12-28&keterangan=DuplicateAttempt" \
+  "${BASE_URL}/index.php")"
+grep -q 'tidak boleh duplikat' <<< "${DUP_KAS_HTML}"
+echo "[CHECK] Duplicate kas (same NIM + month) rejected OK"
+
 KAS_ID="$(grep -oE 'data-tipe="kas"[[:space:]]+data-id="[0-9]+"' <<< "${FLAT_HTML}" | sed -n '1s/.*data-id="\([0-9]*\)".*/\1/p')"
 test -n "${KAS_ID}"
+
+# Editing the same row (same NIM + month, updated nominal) must still succeed
+EDIT_KAS_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=edit_kas&id=${KAS_ID}&nim_anggota=23.01.53.9999&nama_anggota=AuditTestUser&bulan_tagihan=Desember&nominal=30000&tanggal_bayar=2026-12-28&keterangan=UpdatedAmount" \
+  "${BASE_URL}/index.php")"
+grep -q 'berhasil diperbarui' <<< "${EDIT_KAS_HTML}"
+grep -q 'data-aksi="EDIT_KAS"' <<< "${EDIT_KAS_HTML}"
+echo "[CHECK] Edit existing kas row allowed without false duplicate error OK"
 
 DEL_KAS_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
   -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=kas&id=${KAS_ID}" \
   "${BASE_URL}/index.php")"
 grep -q 'data-aksi="HAPUS_KAS"' <<< "${DEL_KAS_HTML}"
-echo "[CHECK] Bendahara CRUD & audit trail (LOGIN, TAMBAH_KAS, HAPUS_KAS) OK"
+echo "[CHECK] Bendahara CRUD & audit trail (LOGIN, TAMBAH_KAS, EDIT_KAS, HAPUS_KAS) OK"
+
+# 6B. Master Data Anggota CRUD, Duplicate NIM check, Kas Selector & Audit Trail
+grep -q 'id="modalAnggota"' <<< "${DEL_KAS_HTML}"
+grep -q 'id="pilihAnggotaKas"' <<< "${DEL_KAS_HTML}"
+
+ADD_ANGGOTA_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_anggota&nim=23.01.53.8888&nama=SmokeAnggota&divisi=Jurnalistik&status_aktif=1" \
+  "${BASE_URL}/index.php")"
+grep -q 'SmokeAnggota' <<< "${ADD_ANGGOTA_HTML}"
+grep -q 'data-aksi="TAMBAH_ANGGOTA"' <<< "${ADD_ANGGOTA_HTML}"
+grep -q 'data-nim="23.01.53.8888"' <<< "${ADD_ANGGOTA_HTML}"
+
+DUP_ANGGOTA_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_anggota&nim=23.01.53.8888&nama=SmokeAnggotaDup&divisi=Umum&status_aktif=1" \
+  "${BASE_URL}/index.php")"
+grep -q 'sudah terdaftar di master data' <<< "${DUP_ANGGOTA_HTML}"
+
+FLAT_ANGGOTA="${ADD_ANGGOTA_HTML//$'\n'/ }"
+ANGGOTA_ID="$(grep -oE 'data-tipe="anggota"[[:space:]]+data-id="[0-9]+"[[:space:]]+data-info="Anggota: SmokeAnggota' <<< "${FLAT_ANGGOTA}" | sed -n '1s/.*data-id="\([0-9]*\)".*/\1/p')"
+test -n "${ANGGOTA_ID}"
+
+EDIT_ANGGOTA_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=edit_anggota&id=${ANGGOTA_ID}&nim=23.01.53.8888&nama=SmokeAnggotaEdited&divisi=Fotografi&status_aktif=1" \
+  "${BASE_URL}/index.php")"
+grep -q 'SmokeAnggotaEdited' <<< "${EDIT_ANGGOTA_HTML}"
+grep -q 'data-aksi="EDIT_ANGGOTA"' <<< "${EDIT_ANGGOTA_HTML}"
+
+DEL_ANGGOTA_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=hapus_anggota&id=${ANGGOTA_ID}" \
+  "${BASE_URL}/index.php")"
+grep -q 'data-aksi="HAPUS_ANGGOTA"' <<< "${DEL_ANGGOTA_HTML}"
+echo "[CHECK] Master Anggota CRUD, duplicate NIM check, kas selector & audit trail OK"
+
+# 6C. Date Range Filter & Sorting E2E
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_kas&nim_anggota=23.01.53.9101&nama_anggota=SortLowUser&bulan_tagihan=Januari&nominal=10000&tanggal_bayar=2026-12-05&keterangan=LowSort" \
+  "${BASE_URL}/index.php" > /dev/null
+BOTH_KAS_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_kas&nim_anggota=23.01.53.9102&nama_anggota=SortHighUser&bulan_tagihan=Februari&nominal=50000&tanggal_bayar=2026-12-28&keterangan=HighSort" \
+  "${BASE_URL}/index.php")"
+
+RANGE_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?dari=2026-12-20&sampai=2026-12-31")"
+grep -q 'data-info="Uang Kas: SortHighUser' <<< "${RANGE_HTML}"
+if grep -q 'data-info="Uang Kas: SortLowUser' <<< "${RANGE_HTML}"; then
+  echo "[FAIL] Date range filter included out-of-range record SortLowUser!" >&2
+  exit 1
+fi
+
+SWAP_RANGE_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?dari=2026-12-31&sampai=2026-12-20")"
+grep -q 'data-info="Uang Kas: SortHighUser' <<< "${SWAP_RANGE_HTML}"
+
+SORT_DESC_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?sort=nominal_desc")"
+POS_HIGH_DESC="$(grep -n 'data-info="Uang Kas: SortHighUser' <<< "${SORT_DESC_HTML}" | sed -n '1s/:.*//p')"
+POS_LOW_DESC="$(grep -n 'data-info="Uang Kas: SortLowUser' <<< "${SORT_DESC_HTML}" | sed -n '1s/:.*//p')"
+test "${POS_HIGH_DESC}" -lt "${POS_LOW_DESC}"
+
+SORT_ASC_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?sort=nominal_asc")"
+POS_HIGH_ASC="$(grep -n 'data-info="Uang Kas: SortHighUser' <<< "${SORT_ASC_HTML}" | sed -n '1s/:.*//p')"
+POS_LOW_ASC="$(grep -n 'data-info="Uang Kas: SortLowUser' <<< "${SORT_ASC_HTML}" | sed -n '1s/:.*//p')"
+test "${POS_LOW_ASC}" -lt "${POS_HIGH_ASC}"
+
+SQLI_SORT_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' "${BASE_URL}/index.php?sort=nominal%3BDROP%20TABLE%20users%3B--")"
+test "${SQLI_SORT_CODE}" -eq 200
+
+FLAT_BOTH="${BOTH_KAS_HTML//$'\n'/ }"
+LOW_ID="$(grep -oE 'data-tipe="kas"[[:space:]]+data-id="[0-9]+"[[:space:]]+data-info="Uang Kas: SortLowUser' <<< "${FLAT_BOTH}" | sed -n '1s/.*data-id="\([0-9]*\)".*/\1/p')"
+HIGH_ID="$(grep -oE 'data-tipe="kas"[[:space:]]+data-id="[0-9]+"[[:space:]]+data-info="Uang Kas: SortHighUser' <<< "${FLAT_BOTH}" | sed -n '1s/.*data-id="\([0-9]*\)".*/\1/p')"
+test -n "${LOW_ID}" && test -n "${HIGH_ID}"
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=kas&id=${LOW_ID}" "${BASE_URL}/index.php" > /dev/null
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=kas&id=${HIGH_ID}" "${BASE_URL}/index.php" > /dev/null
+echo "[CHECK] Date range filter, reversed range auto-swap, nominal sorting & SQLi sort safety OK"
+
+# 6D. Active Filter Chips & Multi-Page Server-Side Pagination E2E
+CHIPS_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?q=PageUser&bulan=Januari&limit=10")"
+grep -q 'id="activeFilterChips"' <<< "${CHIPS_HTML}"
+grep -q 'data-filter-chip="q"' <<< "${CHIPS_HTML}"
+grep -q 'data-filter-chip="bulan"' <<< "${CHIPS_HTML}"
+grep -q 'data-filter-chip="limit"' <<< "${CHIPS_HTML}"
+echo "[CHECK] Active Filter Chips rendered with individual remove links OK"
+
+# Insert 11 kas entries to verify 2-page pagination with limit=10
+for n in $(seq -w 1 11); do
+  curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+    -d "csrf_token=${DASH_CSRF}&aksi=tambah_kas&nim_anggota=23.01.53.70${n}&nama_anggota=PageUser${n}&bulan_tagihan=Maret&nominal=15000&tanggal_bayar=2026-03-${n}&keterangan=PageTest" \
+    "${BASE_URL}/index.php" > /dev/null
+done
+
+PAGE1_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?q=PageUser&limit=10&page_kas=1")"
+FLAT_P1="${PAGE1_HTML//$'\n'/ }"
+grep -qE 'data-pagination-for="page_kas"[[:space:]]+data-current-page="1"[[:space:]]+data-total-pages="2"[[:space:]]+data-total-rows="11"' <<< "${FLAT_P1}"
+
+PAGE2_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?q=PageUser&limit=10&page_kas=2")"
+FLAT_P2="${PAGE2_HTML//$'\n'/ }"
+grep -qE 'data-pagination-for="page_kas"[[:space:]]+data-current-page="2"[[:space:]]+data-total-pages="2"[[:space:]]+data-total-rows="11"' <<< "${FLAT_P2}"
+grep -q 'data-info="Uang Kas: PageUser01' <<< "${PAGE2_HTML}"
+
+# Clean up all 11 PageUser records
+ALL_PAGE_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?q=PageUser&limit=all")"
+FLAT_ALL="${ALL_PAGE_HTML//$'\n'/ }"
+PAGE_IDS="$(grep -oE 'data-tipe="kas"[[:space:]]+data-id="[0-9]+"[[:space:]]+data-info="Uang Kas: PageUser[0-9]+' <<< "${FLAT_ALL}" | sed -E 's/.*data-id="([0-9]+)".*/\1/')"
+for pid in ${PAGE_IDS}; do
+  curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=kas&id=${pid}" "${BASE_URL}/index.php" > /dev/null
+done
+echo "[CHECK] Multi-page server-side pagination (page 1 & page 2 of 11 rows) OK"
 
 # 7. SQL Backup via POST+CSRF works and excludes users table / password hashes
 BACKUP_SQL="$(curl -fsS -b "${COOKIE_JAR}" \
@@ -105,10 +248,44 @@ if grep -qi 'password_hash' <<< "${BACKUP_SQL}"; then
 fi
 echo "[CHECK] SQL backup excludes users/password_hash OK"
 
-# 8. Export Excel/CSV works
-CSV_OUT="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?export=excel")"
-grep -q 'LAPORAN KEUANGAN UMC' <<< "${CSV_OUT}"
-echo "[CHECK] CSV export OK"
+# 8. Export Excel/CSV (Filtered + Summary Totals + Full + Master Anggota)
+grep -q 'id="dropdownExportExcel"' <<< "${DASHBOARD_HTML}"
+
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_kas&nim_anggota=23.01.53.9501&nama_anggota=ExportTestApril&bulan_tagihan=April&nominal=20000&tanggal_bayar=2026-04-10&keterangan=CsvApril" \
+  "${BASE_URL}/index.php" > /dev/null
+EXP_BOTH_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_kas&nim_anggota=23.01.53.9502&nama_anggota=ExportTestMei&bulan_tagihan=Mei&nominal=35000&tanggal_bayar=2026-05-10&keterangan=CsvMei" \
+  "${BASE_URL}/index.php")"
+
+CSV_FILTERED="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?export=excel&scope=filtered&bulan=April&dari=2026-04-01&sampai=2026-04-30")"
+grep -q 'LAPORAN KEUANGAN UMC' <<< "${CSV_FILTERED}"
+grep -q 'Data Terfilter' <<< "${CSV_FILTERED}"
+grep -q 'Bulan Kas: April' <<< "${CSV_FILTERED}"
+grep -q 'ExportTestApril' <<< "${CSV_FILTERED}"
+grep -q 'SUBTOTAL UANG KAS' <<< "${CSV_FILTERED}"
+grep -q 'RINGKASAN KEUANGAN PERIODE' <<< "${CSV_FILTERED}"
+if grep -q 'ExportTestMei' <<< "${CSV_FILTERED}"; then
+  echo "[FAIL] Filtered CSV export leaked out-of-filter row ExportTestMei!" >&2
+  exit 1
+fi
+
+CSV_ALL="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?export=excel&scope=all")"
+grep -q 'Seluruh Data' <<< "${CSV_ALL}"
+grep -q 'ExportTestApril' <<< "${CSV_ALL}"
+grep -q 'ExportTestMei' <<< "${CSV_ALL}"
+
+CSV_ANGGOTA="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?export=anggota")"
+grep -q 'DAFTAR MASTER ANGGOTA UMC' <<< "${CSV_ANGGOTA}"
+grep -q 'Mikhael Putra Wijaya' <<< "${CSV_ANGGOTA}"
+
+FLAT_EXP="${EXP_BOTH_HTML//$'\n'/ }"
+EXP_APR_ID="$(grep -oE 'data-tipe="kas"[[:space:]]+data-id="[0-9]+"[[:space:]]+data-info="Uang Kas: ExportTestApril' <<< "${FLAT_EXP}" | sed -n '1s/.*data-id="\([0-9]*\)".*/\1/p')"
+EXP_MEI_ID="$(grep -oE 'data-tipe="kas"[[:space:]]+data-id="[0-9]+"[[:space:]]+data-info="Uang Kas: ExportTestMei' <<< "${FLAT_EXP}" | sed -n '1s/.*data-id="\([0-9]*\)".*/\1/p')"
+test -n "${EXP_APR_ID}" && test -n "${EXP_MEI_ID}"
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=kas&id=${EXP_APR_ID}" "${BASE_URL}/index.php" > /dev/null
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=kas&id=${EXP_MEI_ID}" "${BASE_URL}/index.php" > /dev/null
+echo "[CHECK] CSV export (filtered, period summary totals, full & Master Anggota) OK"
 
 # 9. Logout clears session
 curl -fsS -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" "${BASE_URL}/logout.php" > /dev/null
@@ -116,7 +293,7 @@ POST_LOGOUT_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' "$
 test "${POST_LOGOUT_CODE}" -eq 302
 echo "[CHECK] Logout session teardown OK"
 
-# 10. Ketua login, audit log visibility, RBAC 403 on bendahara-only POST, and self-service password change E2E
+# 10. Ketua login, audit log & anggota visibility, RBAC 403 on bendahara-only POST, and self-service password change E2E
 KETUA_LOGIN_BODY="$(curl -fsS -c "${COOKIE_JAR}" "${BASE_URL}/login.php")"
 KETUA_LOGIN_CSRF="$(extract_csrf "${KETUA_LOGIN_BODY}")"
 test -n "${KETUA_LOGIN_CSRF}"
@@ -126,10 +303,11 @@ KETUA_DASH="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
   "${BASE_URL}/login.php")"
 grep -q 'modalGantiPassword' <<< "${KETUA_DASH}"
 grep -q 'modalAuditLog' <<< "${KETUA_DASH}"
+grep -q 'modalAnggota' <<< "${KETUA_DASH}"
 grep -q 'data-aksi="BACKUP_SQL"' <<< "${KETUA_DASH}"
 grep -q 'data-aksi="EXPORT_CSV"' <<< "${KETUA_DASH}"
 grep -q 'data-aksi="LOGOUT"' <<< "${KETUA_DASH}"
-echo "[CHECK] Ketua can inspect full read-only Audit Log OK"
+echo "[CHECK] Ketua can inspect full read-only Audit Log & Master Anggota OK"
 
 KETUA_CSRF="$(extract_csrf "${KETUA_DASH}")"
 test -n "${KETUA_CSRF}"
@@ -139,7 +317,11 @@ RBAC_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' \
   -d "csrf_token=${KETUA_CSRF}&aksi=backup_sql" \
   "${BASE_URL}/index.php")"
 test "${RBAC_CODE}" -eq 403
-echo "[CHECK] Ketua RBAC 403 on bendahara-only POST OK"
+RBAC_ANGGOTA_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' \
+  -d "csrf_token=${KETUA_CSRF}&aksi=tambah_anggota&nim=23.01.53.7777&nama=Denied&divisi=Umum" \
+  "${BASE_URL}/index.php")"
+test "${RBAC_ANGGOTA_CODE}" -eq 403
+echo "[CHECK] Ketua RBAC 403 on bendahara-only POST (backup & anggota) OK"
 
 # Reject weak password
 WEAK_RESP="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
