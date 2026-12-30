@@ -42,6 +42,9 @@ function format_audit_badge(string $aksi): array {
         'TAMBAH_TRANSAKSI'=> ['label' => 'Tambah Arus',    'badge' => 'bg-success bg-opacity-25 text-success', 'group' => 'transaksi'],
         'EDIT_TRANSAKSI'  => ['label' => 'Edit Arus',      'badge' => 'bg-warning bg-opacity-25 text-warning', 'group' => 'transaksi'],
         'HAPUS_TRANSAKSI' => ['label' => 'Hapus Arus',     'badge' => 'bg-danger bg-opacity-25 text-danger',   'group' => 'transaksi'],
+        'TAMBAH_ANGGOTA'  => ['label' => 'Tambah Anggota', 'badge' => 'bg-success bg-opacity-25 text-success', 'group' => 'anggota'],
+        'EDIT_ANGGOTA'    => ['label' => 'Edit Anggota',   'badge' => 'bg-warning bg-opacity-25 text-warning', 'group' => 'anggota'],
+        'HAPUS_ANGGOTA'   => ['label' => 'Hapus Anggota',  'badge' => 'bg-danger bg-opacity-25 text-danger',   'group' => 'anggota'],
         'EXPORT_CSV'      => ['label' => 'Export Excel',   'badge' => 'bg-primary bg-opacity-25 text-info',    'group' => 'export'],
         'BACKUP_SQL'      => ['label' => 'Backup DB',      'badge' => 'bg-primary bg-opacity-25 text-info',    'group' => 'export'],
     ];
