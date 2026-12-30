@@ -25,6 +25,12 @@
                 ['export' => 'excel', 'scope' => 'filtered'],
                 ['page_kas', 'page_trx', 'limit']
             );
+            $print_query = build_query_url(
+                $current_filters ?? [],
+                ['scope' => !empty($has_active_filter) ? 'filtered' : 'all'],
+                ['page_kas', 'page_trx', 'limit']
+            );
+            $print_report_url = preg_replace('/^index\.php/', 'laporan_cetak.php', $print_query);
             ?>
             <div class="dropdown">
                 <button class="btn btn-sm btn-outline-success rounded-pill px-3 dropdown-toggle" type="button" id="dropdownExportExcel" data-bs-toggle="dropdown" aria-expanded="false">
@@ -52,6 +58,10 @@
                     </li>
                 </ul>
             </div>
+
+            <a href="<?= e($print_report_url) ?>" id="btnNavPrintReport" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-light rounded-pill px-3" title="Buka versi cetak resmi A4 / Simpan PDF">
+                <i class="bi bi-printer-fill me-1"></i> Cetak PDF
+            </a>
 
             <?php if ($role === 'bendahara'): ?>
                 <form method="POST" action="index.php" class="d-inline">

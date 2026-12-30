@@ -39,6 +39,17 @@ $doc_number = build_report_document_number(null, $filters['scope']);
 $tanggal_cetak_id = format_tanggal_indonesia(date('Y-m-d'));
 $waktu_cetak = date('H:i:s');
 
+log_audit(
+    $pdo,
+    isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null,
+    (string)($_SESSION['username'] ?? 'unknown'),
+    $role,
+    'CETAK_LAPORAN',
+    'laporan',
+    null,
+    "Membuka laporan cetak resmi {$doc_number} ({$filter_meta})"
+);
+
 $back_url = build_query_url([
     'q'      => $filters['q'],
     'bulan'  => $filters['bulan'],

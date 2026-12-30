@@ -18,10 +18,14 @@ echo "[CHECK] /health.php -> ${HEALTH_RESP}"
 grep -q '"status":"ok"' <<< "${HEALTH_RESP}"
 grep -q '"database":"connected"' <<< "${HEALTH_RESP}"
 
-# 2. Unauthenticated /index.php redirects to login.php
+# 2. Unauthenticated /index.php and /laporan_cetak.php redirect to login.php
 INDEX_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/index.php")"
 echo "[CHECK] GET /index.php (unauth) -> HTTP ${INDEX_CODE}"
 test "${INDEX_CODE}" -eq 302
+
+PRINT_UNAUTH_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/laporan_cetak.php")"
+echo "[CHECK] GET /laporan_cetak.php (unauth) -> HTTP ${PRINT_UNAUTH_CODE}"
+test "${PRINT_UNAUTH_CODE}" -eq 302
 
 # 3. Direct access to sensitive files and internal directories blocked (403)
 SETUP_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/setup_users.php")"
@@ -75,10 +79,14 @@ test "${CHARTS_PARTIAL_CODE}" -eq 403
 CSS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/css/dashboard.css")"
 JS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/js/dashboard.js")"
 CHARTS_JS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/js/charts.js")"
-echo "[CHECK] Static assets CSS=${CSS_CODE}, JS=${JS_CODE}, CHARTS_JS=${CHARTS_JS_CODE}"
+PRINT_CSS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/css/print_report.css")"
+PRINT_JS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/js/print_report.js")"
+echo "[CHECK] Static assets CSS=${CSS_CODE}, JS=${JS_CODE}, CHARTS_JS=${CHARTS_JS_CODE}, PRINT_CSS=${PRINT_CSS_CODE}, PRINT_JS=${PRINT_JS_CODE}"
 test "${CSS_CODE}" -eq 200
 test "${JS_CODE}" -eq 200
 test "${CHARTS_JS_CODE}" -eq 200
+test "${PRINT_CSS_CODE}" -eq 200
+test "${PRINT_JS_CODE}" -eq 200
 
 # 4. Login page headers & CSRF token extraction
 LOGIN_HEADERS="$(mktemp)"
@@ -342,6 +350,21 @@ grep -q 'data-nominal="15000"' <<< "${DASHBOARD_HTML}"
 grep -q 'data-nominal="20000"' <<< "${DASHBOARD_HTML}"
 echo "[CHECK] Smart Currency Input (Rupiah preview & quick nominal chips) OK"
 
+# 8D. Official Printable Report / PDF & Audit Trail
+grep -q 'id="btnNavPrintReport"' <<< "${DASHBOARD_HTML}"
+grep -q 'laporan_cetak.php' <<< "${DASHBOARD_HTML}"
+
+PRINT_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/laporan_cetak.php?bulan=Desember")"
+grep -q 'id="officialReportSheet"' <<< "${PRINT_HTML}"
+grep -q 'id="reportDocNumber"' <<< "${PRINT_HTML}"
+grep -q 'UMC/KEU/' <<< "${PRINT_HTML}"
+grep -q 'UNISBANK MEDIA CENTER (UMC)' <<< "${PRINT_HTML}"
+grep -q 'Bulan Kas: Desember' <<< "${PRINT_HTML}"
+grep -q 'id="reportSignatureBlock"' <<< "${PRINT_HTML}"
+grep -q 'assets/css/print_report.css' <<< "${PRINT_HTML}"
+grep -q 'assets/js/print_report.js' <<< "${PRINT_HTML}"
+echo "[CHECK] Official Printable A4 Report (filtered letterhead, doc number & signature block) OK"
+
 # 9. Logout clears session
 curl -fsS -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" "${BASE_URL}/logout.php" > /dev/null
 POST_LOGOUT_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' "${BASE_URL}/index.php")"
@@ -359,10 +382,16 @@ KETUA_DASH="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
 grep -q 'modalGantiPassword' <<< "${KETUA_DASH}"
 grep -q 'modalAuditLog' <<< "${KETUA_DASH}"
 grep -q 'modalAnggota' <<< "${KETUA_DASH}"
+grep -q 'id="btnNavPrintReport"' <<< "${KETUA_DASH}"
 grep -q 'data-aksi="BACKUP_SQL"' <<< "${KETUA_DASH}"
 grep -q 'data-aksi="EXPORT_CSV"' <<< "${KETUA_DASH}"
+grep -q 'data-aksi="CETAK_LAPORAN"' <<< "${KETUA_DASH}"
 grep -q 'data-aksi="LOGOUT"' <<< "${KETUA_DASH}"
-echo "[CHECK] Ketua can inspect full read-only Audit Log & Master Anggota OK"
+
+KETUA_PRINT_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/laporan_cetak.php?scope=all")"
+grep -q 'Seluruh Data' <<< "${KETUA_PRINT_HTML}"
+grep -q 'Ketua Umum UKM UMC' <<< "${KETUA_PRINT_HTML}"
+echo "[CHECK] Ketua can inspect full read-only Audit Log (incl. CETAK_LAPORAN), Master Anggota & Print Report OK"
 
 KETUA_CSRF="$(extract_csrf "${KETUA_DASH}")"
 test -n "${KETUA_CSRF}"

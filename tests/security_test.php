@@ -237,5 +237,16 @@ assert_true(
     'security.php CSP allows jsDelivr Chart.js script and canvas data/blob img-src'
 );
 
+// 16. Official Printable Report helpers & CETAK_LAPORAN audit badge
+$fixedTs = strtotime('2026-12-30 09:15:00');
+assert_true(build_report_document_number($fixedTs, 'filtered') === 'UMC/KEU/2026/12/FLT-202612300915', 'build_report_document_number() formats filtered document code');
+assert_true(build_report_document_number($fixedTs, 'all') === 'UMC/KEU/2026/12/ALL-202612300915', 'build_report_document_number() formats full-scope document code');
+assert_true(format_tanggal_indonesia('2026-12-30') === '30 Desember 2026', 'format_tanggal_indonesia() formats December date in Indonesian');
+assert_true(format_tanggal_indonesia('2026-01-05') === '5 Januari 2026', 'format_tanggal_indonesia() removes leading zero on day');
+assert_true(format_tanggal_indonesia('invalid-date') === 'invalid-date', 'format_tanggal_indonesia() falls back gracefully on invalid date');
+
+$badgePrint = format_audit_badge('CETAK_LAPORAN');
+assert_true($badgePrint['label'] === 'Cetak PDF' && $badgePrint['group'] === 'export', 'format_audit_badge() maps CETAK_LAPORAN correctly');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

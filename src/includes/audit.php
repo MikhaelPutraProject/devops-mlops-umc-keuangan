@@ -46,6 +46,7 @@ function format_audit_badge(string $aksi): array {
         'EDIT_ANGGOTA'    => ['label' => 'Edit Anggota',   'badge' => 'bg-warning bg-opacity-25 text-warning', 'group' => 'anggota'],
         'HAPUS_ANGGOTA'   => ['label' => 'Hapus Anggota',  'badge' => 'bg-danger bg-opacity-25 text-danger',   'group' => 'anggota'],
         'EXPORT_CSV'      => ['label' => 'Export Excel',   'badge' => 'bg-primary bg-opacity-25 text-info',    'group' => 'export'],
+        'CETAK_LAPORAN'   => ['label' => 'Cetak PDF',      'badge' => 'bg-primary bg-opacity-25 text-info',    'group' => 'export'],
         'BACKUP_SQL'      => ['label' => 'Backup DB',      'badge' => 'bg-primary bg-opacity-25 text-info',    'group' => 'export'],
     ];
 
