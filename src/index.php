@@ -33,6 +33,7 @@ $limit_view = isset($_GET['limit']) && $_GET['limit'] === 'all' ? 'all' : '50';
 
 $daftar_kas = get_daftar_kas($pdo, $keyword, $filter_bulan, $limit_view);
 $daftar_transaksi = get_daftar_transaksi($pdo, $keyword, $filter_jenis, $limit_view);
+$rekap_kas = get_rekap_kas_bulanan($pdo, $list_bulan);
 $daftar_audit = get_audit_logs($pdo, 100);
 
 $csrf_token = generate_csrf_token();
@@ -54,6 +55,7 @@ $csrf_token = generate_csrf_token();
 
 <div class="container py-4">
     <?php require __DIR__ . '/partials/stat_cards.php'; ?>
+    <?php require __DIR__ . '/partials/rekap_kas.php'; ?>
 
     <!-- Bar Pencarian, Filter Lengkap, & Tombol Pop-up Tambah Data -->
     <div class="bento-card p-3 p-md-4 mb-4">

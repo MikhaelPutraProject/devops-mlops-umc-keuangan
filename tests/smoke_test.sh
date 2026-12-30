@@ -44,6 +44,10 @@ PARTIALS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/mo
 echo "[CHECK] GET /partials/modals.php -> HTTP ${PARTIALS_CODE}"
 test "${PARTIALS_CODE}" -eq 403
 
+REKAP_PARTIAL_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/rekap_kas.php")"
+echo "[CHECK] GET /partials/rekap_kas.php -> HTTP ${REKAP_PARTIAL_CODE}"
+test "${REKAP_PARTIAL_CODE}" -eq 403
+
 CSS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/css/dashboard.css")"
 JS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/js/dashboard.js")"
 echo "[CHECK] Static assets CSS=${CSS_CODE}, JS=${JS_CODE}"
@@ -67,7 +71,8 @@ DASHBOARD_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
   -d "csrf_token=${CSRF_TOKEN}&username=bendahara&password=PasswordUMC%232026" \
   "${BASE_URL}/login.php")"
 grep -q 'Saldo Akhir Aktif UMC' <<< "${DASHBOARD_HTML}"
-echo "[CHECK] Authenticated dashboard access OK"
+grep -q 'id="rekapKasBulanan"' <<< "${DASHBOARD_HTML}"
+echo "[CHECK] Authenticated dashboard & Rekap Kas Bulanan access OK"
 
 # Extract post-login rotated CSRF token
 DASH_CSRF="$(extract_csrf "${DASHBOARD_HTML}")"
@@ -75,7 +80,7 @@ test -n "${DASH_CSRF}"
 test "${DASH_CSRF}" != "${CSRF_TOKEN}"
 echo "[CHECK] Post-login CSRF rotation OK"
 
-# 6. Bendahara CRUD + Audit Log verification
+# 6. Bendahara CRUD, Anti-Duplikasi Kas, Rekap Bulanan & Audit Log verification
 ADD_KAS_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
   -d "csrf_token=${DASH_CSRF}&aksi=tambah_kas&nim_anggota=23.01.53.9999&nama_anggota=AuditTestUser&bulan_tagihan=Desember&nominal=25000&tanggal_bayar=2026-12-28&keterangan=SmokeTestAudit" \
   "${BASE_URL}/index.php")"
@@ -84,14 +89,32 @@ grep -q 'data-aksi="TAMBAH_KAS"' <<< "${ADD_KAS_HTML}"
 grep -q 'data-aksi="LOGIN"' <<< "${ADD_KAS_HTML}"
 
 FLAT_HTML="${ADD_KAS_HTML//$'\n'/ }"
+grep -qE 'data-rekap-bulan="Desember"[[:space:]]+data-rekap-count="1"' <<< "${FLAT_HTML}"
+echo "[CHECK] Monthly summary reflects Desember = 1 lunas OK"
+
+# Duplicate kas for same NIM + same month must be rejected
+DUP_KAS_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_kas&nim_anggota=23.01.53.9999&nama_anggota=AuditTestUser&bulan_tagihan=Desember&nominal=25000&tanggal_bayar=2026-12-28&keterangan=DuplicateAttempt" \
+  "${BASE_URL}/index.php")"
+grep -q 'tidak boleh duplikat' <<< "${DUP_KAS_HTML}"
+echo "[CHECK] Duplicate kas (same NIM + month) rejected OK"
+
 KAS_ID="$(grep -oE 'data-tipe="kas"[[:space:]]+data-id="[0-9]+"' <<< "${FLAT_HTML}" | sed -n '1s/.*data-id="\([0-9]*\)".*/\1/p')"
 test -n "${KAS_ID}"
+
+# Editing the same row (same NIM + month, updated nominal) must still succeed
+EDIT_KAS_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=edit_kas&id=${KAS_ID}&nim_anggota=23.01.53.9999&nama_anggota=AuditTestUser&bulan_tagihan=Desember&nominal=30000&tanggal_bayar=2026-12-28&keterangan=UpdatedAmount" \
+  "${BASE_URL}/index.php")"
+grep -q 'berhasil diperbarui' <<< "${EDIT_KAS_HTML}"
+grep -q 'data-aksi="EDIT_KAS"' <<< "${EDIT_KAS_HTML}"
+echo "[CHECK] Edit existing kas row allowed without false duplicate error OK"
 
 DEL_KAS_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
   -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=kas&id=${KAS_ID}" \
   "${BASE_URL}/index.php")"
 grep -q 'data-aksi="HAPUS_KAS"' <<< "${DEL_KAS_HTML}"
-echo "[CHECK] Bendahara CRUD & audit trail (LOGIN, TAMBAH_KAS, HAPUS_KAS) OK"
+echo "[CHECK] Bendahara CRUD & audit trail (LOGIN, TAMBAH_KAS, EDIT_KAS, HAPUS_KAS) OK"
 
 # 7. SQL Backup via POST+CSRF works and excludes users table / password hashes
 BACKUP_SQL="$(curl -fsS -b "${COOKIE_JAR}" \

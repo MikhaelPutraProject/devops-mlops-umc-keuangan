@@ -132,3 +132,22 @@ body {
         opacity: 1;
     }
 }
+
+.month-tile {
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.month-tile:hover {
+    transform: translateY(-2px);
+    border-color: rgba(129, 140, 248, 0.45);
+    background: rgba(30, 41, 59, 0.85);
+}
+
+.month-tile-active {
+    border-color: rgba(129, 140, 248, 0.85);
+    background: rgba(79, 70, 229, 0.28);
+    box-shadow: 0 8px 20px -8px rgba(99, 102, 241, 0.55);
+}

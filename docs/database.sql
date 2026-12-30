@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS uang_kas (
     keterangan VARCHAR(255) DEFAULT '-',
     created_by INT NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_uang_kas_nim_bulan (nim_anggota, bulan_tagihan),
     FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
