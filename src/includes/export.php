@@ -136,6 +136,29 @@ function format_export_filter_metadata(array $filters): string {
 }
 
 /**
+ * Bangun nomor dokumen resmi laporan keuangan UMC yang terstruktur.
+ */
+function build_report_document_number(?int $timestamp = null, string $scope = 'filtered'): string {
+    $ts = $timestamp ?? time();
+    $code = ($scope === 'all') ? 'ALL' : 'FLT';
+    return sprintf('UMC/KEU/%s/%s/%s-%s', date('Y', $ts), date('m', $ts), $code, date('YmdHi', $ts));
+}
+
+/**
+ * Format tanggal YYYY-MM-DD menjadi format resmi Bahasa Indonesia (misal: 30 Desember 2026).
+ */
+function format_tanggal_indonesia(string $ymd): string {
+    if (!is_valid_date($ymd)) {
+        return $ymd;
+    }
+    $parts = explode('-', $ymd);
+    $bulan_list = get_list_bulan();
+    $month_idx = (int)$parts[1] - 1;
+    $month_name = $bulan_list[$month_idx] ?? $parts[1];
+    return (int)$parts[2] . ' ' . $month_name . ' ' . $parts[0];
+}
+
+/**
  * Stream laporan keuangan dalam format CSV kompatibel Microsoft Excel (mengikuti filter aktif atau semua data).
  *
  * @param array<string, mixed> $raw_filters
