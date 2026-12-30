@@ -56,6 +56,10 @@ ANGGOTA_PARTIAL_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/part
 echo "[CHECK] GET /partials/modal_anggota.php -> HTTP ${ANGGOTA_PARTIAL_CODE}"
 test "${ANGGOTA_PARTIAL_CODE}" -eq 403
 
+PAGINATION_PARTIAL_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/pagination.php")"
+echo "[CHECK] GET /partials/pagination.php -> HTTP ${PAGINATION_PARTIAL_CODE}"
+test "${PAGINATION_PARTIAL_CODE}" -eq 403
+
 CSS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/css/dashboard.css")"
 JS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/js/dashboard.js")"
 echo "[CHECK] Static assets CSS=${CSS_CODE}, JS=${JS_CODE}"
@@ -194,6 +198,39 @@ test -n "${LOW_ID}" && test -n "${HIGH_ID}"
 curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=kas&id=${LOW_ID}" "${BASE_URL}/index.php" > /dev/null
 curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=kas&id=${HIGH_ID}" "${BASE_URL}/index.php" > /dev/null
 echo "[CHECK] Date range filter, reversed range auto-swap, nominal sorting & SQLi sort safety OK"
+
+# 6D. Active Filter Chips & Multi-Page Server-Side Pagination E2E
+CHIPS_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?q=PageUser&bulan=Januari&limit=10")"
+grep -q 'id="activeFilterChips"' <<< "${CHIPS_HTML}"
+grep -q 'data-filter-chip="q"' <<< "${CHIPS_HTML}"
+grep -q 'data-filter-chip="bulan"' <<< "${CHIPS_HTML}"
+grep -q 'data-filter-chip="limit"' <<< "${CHIPS_HTML}"
+echo "[CHECK] Active Filter Chips rendered with individual remove links OK"
+
+# Insert 11 kas entries to verify 2-page pagination with limit=10
+for n in $(seq -w 1 11); do
+  curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+    -d "csrf_token=${DASH_CSRF}&aksi=tambah_kas&nim_anggota=23.01.53.70${n}&nama_anggota=PageUser${n}&bulan_tagihan=Maret&nominal=15000&tanggal_bayar=2026-03-${n}&keterangan=PageTest" \
+    "${BASE_URL}/index.php" > /dev/null
+done
+
+PAGE1_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?q=PageUser&limit=10&page_kas=1")"
+FLAT_P1="${PAGE1_HTML//$'\n'/ }"
+grep -qE 'data-pagination-for="page_kas"[[:space:]]+data-current-page="1"[[:space:]]+data-total-pages="2"[[:space:]]+data-total-rows="11"' <<< "${FLAT_P1}"
+
+PAGE2_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?q=PageUser&limit=10&page_kas=2")"
+FLAT_P2="${PAGE2_HTML//$'\n'/ }"
+grep -qE 'data-pagination-for="page_kas"[[:space:]]+data-current-page="2"[[:space:]]+data-total-pages="2"[[:space:]]+data-total-rows="11"' <<< "${FLAT_P2}"
+grep -q 'data-info="Uang Kas: PageUser01' <<< "${PAGE2_HTML}"
+
+# Clean up all 11 PageUser records
+ALL_PAGE_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?q=PageUser&limit=all")"
+FLAT_ALL="${ALL_PAGE_HTML//$'\n'/ }"
+PAGE_IDS="$(grep -oE 'data-tipe="kas"[[:space:]]+data-id="[0-9]+"[[:space:]]+data-info="Uang Kas: PageUser[0-9]+' <<< "${FLAT_ALL}" | sed -E 's/.*data-id="([0-9]+)".*/\1/')"
+for pid in ${PAGE_IDS}; do
+  curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=kas&id=${pid}" "${BASE_URL}/index.php" > /dev/null
+done
+echo "[CHECK] Multi-page server-side pagination (page 1 & page 2 of 11 rows) OK"
 
 # 7. SQL Backup via POST+CSRF works and excludes users table / password hashes
 BACKUP_SQL="$(curl -fsS -b "${COOKIE_JAR}" \

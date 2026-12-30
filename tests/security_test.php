@@ -134,5 +134,26 @@ assert_true(resolve_sort_clause('nominal_asc', 'tanggal_bayar') === 'nominal ASC
 assert_true(resolve_sort_clause('nominal; DROP TABLE users;--', 'tanggal_bayar') === 'tanggal_bayar DESC, id DESC', 'resolve_sort_clause() neutralizes SQLi sort input');
 assert_true(resolve_sort_clause('terbaru', 'bad_col; DROP TABLE users') === 'id DESC, id DESC', 'resolve_sort_clause() whitelists date column');
 
+// 13. Pagination, URL builder & Active Filter Chips
+assert_true(normalize_limit_view('10') === '10' && normalize_limit_view('25') === '25' && normalize_limit_view('all') === 'all', 'normalize_limit_view() accepts valid options');
+assert_true(normalize_limit_view('999') === '50', 'normalize_limit_view() falls back to 50 on invalid value');
+
+$pgNormal = build_pagination(25, 2, '10');
+assert_true($pgNormal['total_pages'] === 3 && $pgNormal['current_page'] === 2 && $pgNormal['offset'] === 10 && $pgNormal['from'] === 11 && $pgNormal['to'] === 20, 'build_pagination() calculates page 2 of 3 correctly');
+$pgClamped = build_pagination(12, 99, '10');
+assert_true($pgClamped['current_page'] === 2 && $pgClamped['from'] === 11 && $pgClamped['to'] === 12, 'build_pagination() clamps out-of-range page to last page');
+$pgEmpty = build_pagination(0, 1, '10');
+assert_true($pgEmpty['total_pages'] === 1 && $pgEmpty['from'] === 0 && $pgEmpty['to'] === 0, 'build_pagination() handles zero rows safely');
+$pgAll = build_pagination(75, 3, 'all');
+assert_true($pgAll['per_page'] === 0 && $pgAll['total_pages'] === 1 && $pgAll['from'] === 1 && $pgAll['to'] === 75, 'build_pagination() handles all-rows mode');
+
+$urlClean = build_query_url(['q' => 'UMC', 'bulan' => 'Desember', 'sort' => 'terbaru', 'limit' => '50', 'page_kas' => '1']);
+assert_true($urlClean === 'index.php?q=UMC&bulan=Desember', 'build_query_url() strips default sort, limit, and page 1');
+$urlRemoved = build_query_url(['q' => 'UMC', 'bulan' => 'Desember', 'limit' => '10', 'page_kas' => '2'], [], ['bulan', 'page_kas']);
+assert_true($urlRemoved === 'index.php?q=UMC&limit=10', 'build_query_url() removes specified keys while preserving remaining filters');
+
+$chips = build_active_filter_chips(['q' => 'Budi', 'bulan' => 'Januari', 'jenis' => 'masuk', 'dari' => '2026-01-01', 'sampai' => '', 'sort' => 'nominal_desc', 'limit' => '10'], get_sort_options());
+assert_true(count($chips) === 6 && $chips[0]['key'] === 'q' && $chips[2]['value'] === 'Uang Masuk' && !str_contains($chips[1]['remove_url'], 'bulan='), 'build_active_filter_chips() generates accurate chips and individual remove URLs');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);
