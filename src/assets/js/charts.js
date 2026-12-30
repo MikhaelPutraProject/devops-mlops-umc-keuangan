@@ -147,4 +147,87 @@
         });
         buildCashflowChart(chartType);
     });
+
+    // 2. Grafik Doughnut Distribusi Pengeluaran per Kategori
+    const expenseCanvas = document.getElementById('expenseCategoryChart');
+    if (expenseCanvas && payload.expense_categories && Array.isArray(payload.expense_categories.labels) && payload.expense_categories.labels.length > 0) {
+        const exp = payload.expense_categories;
+        const expTotal = Number(exp.total) || 0;
+        const expCounts = Array.isArray(exp.counts) ? exp.counts : [];
+        const palette = [
+            '#f87171',
+            '#fbbf24',
+            '#a78bfa',
+            '#38bdf8',
+            '#34d399',
+            '#94a3b8',
+        ];
+
+        new Chart(expenseCanvas, {
+            type: 'doughnut',
+            data: {
+                labels: exp.labels,
+                datasets: [
+                    {
+                        data: exp.values || [],
+                        backgroundColor: exp.labels.map(function (_, idx) {
+                            return palette[idx % palette.length];
+                        }),
+                        borderColor: '#0f172a',
+                        borderWidth: 2,
+                        hoverOffset: 6,
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '62%',
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            color: '#cbd5e1',
+                            boxWidth: 10,
+                            padding: 12,
+                            usePointStyle: true,
+                            font: { family: "'Plus Jakarta Sans', sans-serif", size: 11 },
+                        },
+                    },
+                    tooltip: {
+                        backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                        borderColor: 'rgba(248, 113, 113, 0.45)',
+                        borderWidth: 1,
+                        titleColor: '#f8fafc',
+                        bodyColor: '#e2e8f0',
+                        callbacks: {
+                            label: function (ctx) {
+                                const val = Number(ctx.parsed) || 0;
+                                const pct = expTotal > 0 ? ((val / expTotal) * 100).toFixed(1) : '0.0';
+                                const cnt = Number(expCounts[ctx.dataIndex] || 0);
+                                const trxText = cnt > 0 ? ' · ' + cnt + ' trx' : '';
+                                return ' ' + formatIdr(val) + ' (' + pct + '%' + trxText + ')';
+                            },
+                        },
+                    },
+                },
+            },
+        });
+    }
+
+    // 3. Sinkronisasi label & ikon tombol Ringkas/Tampilkan panel analitik
+    const collapseEl = document.getElementById('analyticsChartsCollapse');
+    const toggleBtn = document.getElementById('btnToggleAnalytics');
+    if (collapseEl && toggleBtn) {
+        const iconEl = toggleBtn.querySelector('.js-toggle-icon');
+        const labelEl = toggleBtn.querySelector('.js-toggle-label');
+        collapseEl.addEventListener('hide.bs.collapse', function () {
+            if (iconEl) iconEl.className = 'bi bi-chevron-down me-1 js-toggle-icon';
+            if (labelEl) labelEl.textContent = 'Tampilkan';
+        });
+        collapseEl.addEventListener('show.bs.collapse', function () {
+            if (iconEl) iconEl.className = 'bi bi-chevron-up me-1 js-toggle-icon';
+            if (labelEl) labelEl.textContent = 'Ringkas';
+        });
+    }
 })();
