@@ -109,5 +109,87 @@ $mig002 = file_get_contents(__DIR__ . '/../docs/migrations/002_unique_uang_kas_n
 assert_true($mig002 !== false && str_contains($mig002, 'uq_uang_kas_nim_bulan'), 'Migration 002 defines unique key uq_uang_kas_nim_bulan');
 assert_true($sqlFile !== false && str_contains($sqlFile, 'uq_uang_kas_nim_bulan'), 'docs/database.sql defines unique key uq_uang_kas_nim_bulan');
 
+// 11. Master anggota helpers & schema
+assert_true(count(get_list_divisi()) >= 5 && in_array('BPH / Pengurus Inti', get_list_divisi(), true), 'get_list_divisi() returns standard UMC divisions');
+assert_true(validate_anggota_input('23.01.53.0001', 'Mikhael Putra', 'Jurnalistik') === null, 'validate_anggota_input() accepts valid member');
+assert_true(validate_anggota_input('bad-nim', 'Mikhael Putra', 'Jurnalistik') !== null, 'validate_anggota_input() rejects invalid NIM format');
+assert_true(validate_anggota_input('23.01.53.0001', '', 'Jurnalistik') !== null, 'validate_anggota_input() rejects empty name');
+$badgeAnggota = format_audit_badge('TAMBAH_ANGGOTA');
+assert_true($badgeAnggota['label'] === 'Tambah Anggota' && $badgeAnggota['group'] === 'anggota', 'format_audit_badge() maps TAMBAH_ANGGOTA correctly');
+$mig003 = file_get_contents(__DIR__ . '/../docs/migrations/003_add_anggota.sql');
+assert_true($mig003 !== false && str_contains($mig003, 'CREATE TABLE IF NOT EXISTS anggota'), 'Migration 003 defines anggota table idempotently');
+assert_true($sqlFile !== false && str_contains($sqlFile, 'CREATE TABLE IF NOT EXISTS anggota'), 'docs/database.sql includes anggota table');
+
+// 12. Date range normalization & safe SQL sort whitelist
+$rangeNormal = normalize_date_range('2026-12-01', '2026-12-31');
+assert_true($rangeNormal['dari'] === '2026-12-01' && $rangeNormal['sampai'] === '2026-12-31', 'normalize_date_range() preserves valid ascending range');
+$rangeSwapped = normalize_date_range('2026-12-31', '2026-12-01');
+assert_true($rangeSwapped['dari'] === '2026-12-01' && $rangeSwapped['sampai'] === '2026-12-31', 'normalize_date_range() swaps reversed date range');
+$rangeInvalid = normalize_date_range('not-a-date', '2026-02-30');
+assert_true($rangeInvalid['dari'] === '' && $rangeInvalid['sampai'] === '', 'normalize_date_range() strips invalid date strings');
+
+assert_true(resolve_sort_clause('terlama', 'tanggal_bayar') === 'tanggal_bayar ASC, id ASC', 'resolve_sort_clause() handles terlama');
+assert_true(resolve_sort_clause('nominal_desc', 'tanggal') === 'nominal DESC, tanggal DESC, id DESC', 'resolve_sort_clause() handles nominal_desc');
+assert_true(resolve_sort_clause('nominal_asc', 'tanggal_bayar') === 'nominal ASC, tanggal_bayar ASC, id ASC', 'resolve_sort_clause() handles nominal_asc');
+assert_true(resolve_sort_clause('nominal; DROP TABLE users;--', 'tanggal_bayar') === 'tanggal_bayar DESC, id DESC', 'resolve_sort_clause() neutralizes SQLi sort input');
+assert_true(resolve_sort_clause('terbaru', 'bad_col; DROP TABLE users') === 'id DESC, id DESC', 'resolve_sort_clause() whitelists date column');
+
+// 13. Pagination, URL builder & Active Filter Chips
+assert_true(normalize_limit_view('10') === '10' && normalize_limit_view('25') === '25' && normalize_limit_view('all') === 'all', 'normalize_limit_view() accepts valid options');
+assert_true(normalize_limit_view('999') === '50', 'normalize_limit_view() falls back to 50 on invalid value');
+
+$pgNormal = build_pagination(25, 2, '10');
+assert_true($pgNormal['total_pages'] === 3 && $pgNormal['current_page'] === 2 && $pgNormal['offset'] === 10 && $pgNormal['from'] === 11 && $pgNormal['to'] === 20, 'build_pagination() calculates page 2 of 3 correctly');
+$pgClamped = build_pagination(12, 99, '10');
+assert_true($pgClamped['current_page'] === 2 && $pgClamped['from'] === 11 && $pgClamped['to'] === 12, 'build_pagination() clamps out-of-range page to last page');
+$pgEmpty = build_pagination(0, 1, '10');
+assert_true($pgEmpty['total_pages'] === 1 && $pgEmpty['from'] === 0 && $pgEmpty['to'] === 0, 'build_pagination() handles zero rows safely');
+$pgAll = build_pagination(75, 3, 'all');
+assert_true($pgAll['per_page'] === 0 && $pgAll['total_pages'] === 1 && $pgAll['from'] === 1 && $pgAll['to'] === 75, 'build_pagination() handles all-rows mode');
+
+$urlClean = build_query_url(['q' => 'UMC', 'bulan' => 'Desember', 'sort' => 'terbaru', 'limit' => '50', 'page_kas' => '1']);
+assert_true($urlClean === 'index.php?q=UMC&bulan=Desember', 'build_query_url() strips default sort, limit, and page 1');
+$urlRemoved = build_query_url(['q' => 'UMC', 'bulan' => 'Desember', 'limit' => '10', 'page_kas' => '2'], [], ['bulan', 'page_kas']);
+assert_true($urlRemoved === 'index.php?q=UMC&limit=10', 'build_query_url() removes specified keys while preserving remaining filters');
+
+$chips = build_active_filter_chips(['q' => 'Budi', 'bulan' => 'Januari', 'jenis' => 'masuk', 'dari' => '2026-01-01', 'sampai' => '', 'sort' => 'nominal_desc', 'limit' => '10'], get_sort_options());
+assert_true(count($chips) === 6 && $chips[0]['key'] === 'q' && $chips[2]['value'] === 'Uang Masuk' && !str_contains($chips[1]['remove_url'], 'bulan='), 'build_active_filter_chips() generates accurate chips and individual remove URLs');
+
+// 14. Export CSV filter normalization, summary totals & metadata
+$expFiltered = normalize_export_filters([
+    'scope'  => 'filtered',
+    'q'      => 'Della',
+    'bulan'  => 'April',
+    'jenis'  => 'keluar',
+    'dari'   => '2026-04-30',
+    'sampai' => '2026-04-01',
+    'sort'   => 'nominal_desc',
+]);
+assert_true($expFiltered['bulan'] === 'April' && $expFiltered['dari'] === '2026-04-01' && $expFiltered['sampai'] === '2026-04-30', 'normalize_export_filters() validates & normalizes reversed dates');
+assert_true(has_export_filters($expFiltered), 'has_export_filters() detects active export filters');
+
+$expAll = normalize_export_filters(['scope' => 'all', 'q' => 'ignored', 'bulan' => 'April']);
+assert_true($expAll['q'] === '' && $expAll['bulan'] === '' && !has_export_filters($expAll), 'normalize_export_filters() clears filters when scope=all');
+
+$expSummary = compute_export_summary(
+    [['nominal' => 15000], ['nominal' => 25000]],
+    [
+        ['jenis' => 'masuk', 'nominal' => 100000],
+        ['jenis' => 'keluar', 'nominal' => 30000],
+    ]
+);
+assert_true(
+    $expSummary['jumlah_kas'] === 2 &&
+    $expSummary['total_kas'] === 40000.0 &&
+    $expSummary['total_masuk'] === 100000.0 &&
+    $expSummary['total_keluar'] === 30000.0 &&
+    $expSummary['saldo_bersih'] === 110000.0,
+    'compute_export_summary() calculates totals and net balance accurately'
+);
+
+$metaFiltered = format_export_filter_metadata($expFiltered);
+assert_true(str_contains($metaFiltered, 'Kata Kunci: Della') && str_contains($metaFiltered, 'Bulan Kas: April') && str_contains($metaFiltered, 'Periode: 2026-04-01 s/d 2026-04-30'), 'format_export_filter_metadata() describes active filters');
+assert_true(format_export_filter_metadata($expAll) === 'Tanpa Filter (Seluruh Data)', 'format_export_filter_metadata() returns default label when unfiltered');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);
