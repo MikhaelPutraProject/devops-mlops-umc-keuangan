@@ -248,5 +248,59 @@ assert_true(format_tanggal_indonesia('invalid-date') === 'invalid-date', 'format
 $badgePrint = format_audit_badge('CETAK_LAPORAN');
 assert_true($badgePrint['label'] === 'Cetak PDF' && $badgePrint['group'] === 'export', 'format_audit_badge() maps CETAK_LAPORAN correctly');
 
+// 17. Budgeting (Anggaran Bulanan) validation, threshold alerts, monitoring & schema
+$bulanList = get_list_bulan();
+assert_true(validate_anggaran_input('Konsumsi', 'Juli', 2026, 150000, $bulanList) === null, 'validate_anggaran_input() accepts valid budget');
+assert_true(validate_anggaran_input('', 'Juli', 2026, 150000, $bulanList) !== null, 'validate_anggaran_input() rejects empty category');
+assert_true(validate_anggaran_input('Konsumsi', 'InvalidBulan', 2026, 150000, $bulanList) !== null, 'validate_anggaran_input() rejects invalid month');
+assert_true(validate_anggaran_input('Konsumsi', 'Juli', 1999, 150000, $bulanList) !== null, 'validate_anggaran_input() rejects out-of-range year');
+assert_true(validate_anggaran_input('Konsumsi', 'Juli', 2026, 0, $bulanList) !== null, 'validate_anggaran_input() rejects non-positive limit');
+
+$stAman = evaluate_budget_status(50000, 100000);
+assert_true($stAman['level'] === 'aman' && $stAman['persen'] === 50.0 && $stAman['sisa'] === 50000.0 && $stAman['bar_class'] === 'bg-success', 'evaluate_budget_status() classifies <80% as aman');
+
+$stWarn = evaluate_budget_status(80000, 100000);
+assert_true($stWarn['level'] === 'peringatan' && $stWarn['persen'] === 80.0 && $stWarn['bar_class'] === 'bg-warning', 'evaluate_budget_status() classifies 80% as peringatan (yellow)');
+
+$stExact = evaluate_budget_status(100000, 100000);
+assert_true($stExact['level'] === 'peringatan' && $stExact['persen'] === 100.0 && $stExact['sisa'] === 0.0, 'evaluate_budget_status() classifies exact 100% as peringatan');
+
+$stOver = evaluate_budget_status(125000, 100000);
+assert_true($stOver['level'] === 'melebihi' && $stOver['persen'] === 125.0 && $stOver['bar_width'] === 100.0 && $stOver['sisa'] === -25000.0 && $stOver['bar_class'] === 'bg-danger', 'evaluate_budget_status() classifies >100% as melebihi (red) with capped bar width');
+
+$bm = build_budget_monitoring_items(
+    [
+        ['id' => 1, 'kategori' => 'ATK', 'bulan' => 'Juli', 'tahun' => 2026, 'batas_nominal' => 100000, 'catatan' => 'Alat tulis'],
+        ['id' => 2, 'kategori' => 'Konsumsi', 'bulan' => 'Juli', 'tahun' => 2026, 'batas_nominal' => 50000, 'catatan' => 'Rapat'],
+        ['id' => 3, 'kategori' => 'Peralatan', 'bulan' => 'Juli', 'tahun' => 2026, 'batas_nominal' => 100000, 'catatan' => 'Kamera'],
+    ],
+    [
+        ['kategori' => 'konsumsi', 'bulan_num' => 7, 'tahun' => 2026, 'total_nominal' => 60000],
+        ['kategori' => 'Peralatan', 'bulan_num' => 7, 'tahun' => 2026, 'total_nominal' => 85000],
+        ['kategori' => 'ATK', 'bulan_num' => 7, 'tahun' => 2026, 'total_nominal' => 20000],
+    ],
+    $bulanList
+);
+assert_true(
+    count($bm['items']) === 3 &&
+    $bm['items'][0]['kategori'] === 'Konsumsi' && $bm['items'][0]['level'] === 'melebihi' &&
+    $bm['items'][1]['kategori'] === 'Peralatan' && $bm['items'][1]['level'] === 'peringatan' &&
+    $bm['items'][2]['kategori'] === 'ATK' && $bm['items'][2]['level'] === 'aman' &&
+    $bm['summary']['count_melebihi'] === 1 &&
+    $bm['summary']['count_peringatan'] === 1 &&
+    $bm['summary']['count_aman'] === 1 &&
+    $bm['summary']['total_anggaran'] === 250000.0 &&
+    $bm['summary']['total_realisasi'] === 165000.0,
+    'build_budget_monitoring_items() matches case-insensitively, sorts by severity, and summarizes totals'
+);
+
+$badgeAng = format_audit_badge('TAMBAH_ANGGARAN');
+assert_true($badgeAng['label'] === 'Tambah Anggaran' && $badgeAng['group'] === 'anggaran', 'format_audit_badge() maps TAMBAH_ANGGARAN correctly');
+
+$mig004 = file_get_contents(__DIR__ . '/../docs/migrations/004_add_anggaran.sql');
+$dbSql004 = file_get_contents(__DIR__ . '/../docs/database.sql');
+assert_true(str_contains($mig004, 'CREATE TABLE IF NOT EXISTS anggaran_bulanan') && str_contains($mig004, 'uq_anggaran_kategori_bulan_tahun'), 'Migration 004 defines anggaran_bulanan idempotently with unique key');
+assert_true(str_contains($dbSql004, 'CREATE TABLE IF NOT EXISTS anggaran_bulanan') && str_contains($dbSql004, 'uq_anggaran_kategori_bulan_tahun'), 'docs/database.sql includes anggaran_bulanan table');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

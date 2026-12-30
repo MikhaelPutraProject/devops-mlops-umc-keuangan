@@ -56,6 +56,10 @@ ANALYTICS_INC_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/includ
 echo "[CHECK] GET /includes/analytics.php -> HTTP ${ANALYTICS_INC_CODE}"
 test "${ANALYTICS_INC_CODE}" -eq 403
 
+ANGGARAN_INC_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/includes/anggaran.php")"
+echo "[CHECK] GET /includes/anggaran.php -> HTTP ${ANGGARAN_INC_CODE}"
+test "${ANGGARAN_INC_CODE}" -eq 403
+
 PARTIALS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/modals.php")"
 echo "[CHECK] GET /partials/modals.php -> HTTP ${PARTIALS_CODE}"
 test "${PARTIALS_CODE}" -eq 403
@@ -68,6 +72,10 @@ ANGGOTA_PARTIAL_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/part
 echo "[CHECK] GET /partials/modal_anggota.php -> HTTP ${ANGGOTA_PARTIAL_CODE}"
 test "${ANGGOTA_PARTIAL_CODE}" -eq 403
 
+ANGGARAN_PARTIAL_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/modal_anggaran.php")"
+echo "[CHECK] GET /partials/modal_anggaran.php -> HTTP ${ANGGARAN_PARTIAL_CODE}"
+test "${ANGGARAN_PARTIAL_CODE}" -eq 403
+
 PAGINATION_PARTIAL_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/pagination.php")"
 echo "[CHECK] GET /partials/pagination.php -> HTTP ${PAGINATION_PARTIAL_CODE}"
 test "${PAGINATION_PARTIAL_CODE}" -eq 403
@@ -75,6 +83,10 @@ test "${PAGINATION_PARTIAL_CODE}" -eq 403
 CHARTS_PARTIAL_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/charts.php")"
 echo "[CHECK] GET /partials/charts.php -> HTTP ${CHARTS_PARTIAL_CODE}"
 test "${CHARTS_PARTIAL_CODE}" -eq 403
+
+BUDGET_ALERTS_PARTIAL_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/budget_alerts.php")"
+echo "[CHECK] GET /partials/budget_alerts.php -> HTTP ${BUDGET_ALERTS_PARTIAL_CODE}"
+test "${BUDGET_ALERTS_PARTIAL_CODE}" -eq 403
 
 CSS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/css/dashboard.css")"
 JS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/js/dashboard.js")"
@@ -365,6 +377,62 @@ grep -q 'assets/css/print_report.css' <<< "${PRINT_HTML}"
 grep -q 'assets/js/print_report.js' <<< "${PRINT_HTML}"
 echo "[CHECK] Official Printable A4 Report (filtered letterhead, doc number & signature block) OK"
 
+# 8E. Budgeting (Anggaran Bulanan) CRUD, Threshold Alerts (Waspada >=80%, Over >100%, Aman) & Cleanup
+grep -q 'id="btnNavAnggaran"' <<< "${DASHBOARD_HTML}"
+grep -q 'id="modalAnggaran"' <<< "${DASHBOARD_HTML}"
+grep -q 'id="budgetMonitoringSection"' <<< "${DASHBOARD_HTML}"
+
+BUDGET_CREATE_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_anggaran&kategori=BudgetTestKonsumsi&bulan=Juli&tahun=2026&batas_nominal=50000&catatan=UjiPagu" \
+  "${BASE_URL}/index.php")"
+grep -q 'berhasil disimpan' <<< "${BUDGET_CREATE_HTML}"
+
+# Duplicate category+month+year must be rejected
+BUDGET_DUP_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_anggaran&kategori=BudgetTestKonsumsi&bulan=Juli&tahun=2026&batas_nominal=50000&catatan=Dup" \
+  "${BASE_URL}/index.php")"
+grep -q 'sudah ada' <<< "${BUDGET_DUP_HTML}"
+
+# Add 42,000 expense (84% -> yellow peringatan alert)
+BUDGET_WARN_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_transaksi&jenis=keluar&kategori=BudgetTestKonsumsi&nominal=42000&tanggal=2026-07-10&deskripsi=BudgetWarnTrx" \
+  "${BASE_URL}/index.php")"
+FLAT_WARN="${BUDGET_WARN_HTML//$'\n'/ }"
+grep -q 'id="budgetAlertBanner"' <<< "${BUDGET_WARN_HTML}"
+grep -q 'Peringatan Batas Anggaran' <<< "${BUDGET_WARN_HTML}"
+grep -qE 'data-budget-kategori="BudgetTestKonsumsi"[[:space:]]+data-budget-level="peringatan"' <<< "${FLAT_WARN}"
+
+# Add 20,000 more expense (total 62,000 = 124% -> red over-budget alert)
+BUDGET_OVER_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_transaksi&jenis=keluar&kategori=BudgetTestKonsumsi&nominal=20000&tanggal=2026-07-11&deskripsi=BudgetOverTrx" \
+  "${BASE_URL}/index.php")"
+FLAT_OVER="${BUDGET_OVER_HTML//$'\n'/ }"
+grep -q 'Peringatan Over-Budget' <<< "${BUDGET_OVER_HTML}"
+grep -qE 'data-budget-kategori="BudgetTestKonsumsi"[[:space:]]+data-budget-level="melebihi"' <<< "${FLAT_OVER}"
+
+# Extract budget ID and edit limit to 100,000 (62% -> green aman)
+BUDGET_ID="$(grep -oE 'data-tipe="anggaran"[[:space:]]+data-id="[0-9]+"[[:space:]]+data-info="Anggaran: BudgetTestKonsumsi' <<< "${FLAT_OVER}" | sed -n '1s/.*data-id="\([0-9]*\)".*/\1/p')"
+test -n "${BUDGET_ID}"
+
+BUDGET_AMAN_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=edit_anggaran&id=${BUDGET_ID}&kategori=BudgetTestKonsumsi&bulan=Juli&tahun=2026&batas_nominal=100000&catatan=RevisiPagu" \
+  "${BASE_URL}/index.php")"
+FLAT_AMAN="${BUDGET_AMAN_HTML//$'\n'/ }"
+grep -qE 'data-budget-kategori="BudgetTestKonsumsi"[[:space:]]+data-budget-level="aman"' <<< "${FLAT_AMAN}"
+
+# Clean up temporary budget and both temporary transactions
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=hapus_anggaran&id=${BUDGET_ID}" \
+  "${BASE_URL}/index.php" > /dev/null
+
+BUDGET_TRX_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?q=BudgetTestKonsumsi&limit=all")"
+FLAT_BTRX="${BUDGET_TRX_HTML//$'\n'/ }"
+BTRX_IDS="$(grep -oE 'data-tipe="transaksi"[[:space:]]+data-id="[0-9]+"[[:space:]]+data-info="Transaksi: BudgetTestKonsumsi"' <<< "${FLAT_BTRX}" | sed -E 's/.*data-id="([0-9]+)".*/\1/')"
+for tid in ${BTRX_IDS}; do
+  curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=transaksi&id=${tid}" "${BASE_URL}/index.php" > /dev/null
+done
+echo "[CHECK] Budgeting CRUD, duplicate guard, threshold alerts (Waspada/Over/Aman) & cleanup OK"
+
 # 9. Logout clears session
 curl -fsS -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" "${BASE_URL}/logout.php" > /dev/null
 POST_LOGOUT_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' "${BASE_URL}/index.php")"
@@ -382,16 +450,19 @@ KETUA_DASH="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
 grep -q 'modalGantiPassword' <<< "${KETUA_DASH}"
 grep -q 'modalAuditLog' <<< "${KETUA_DASH}"
 grep -q 'modalAnggota' <<< "${KETUA_DASH}"
+grep -q 'modalAnggaran' <<< "${KETUA_DASH}"
+grep -q 'id="budgetMonitoringSection"' <<< "${KETUA_DASH}"
 grep -q 'id="btnNavPrintReport"' <<< "${KETUA_DASH}"
 grep -q 'data-aksi="BACKUP_SQL"' <<< "${KETUA_DASH}"
 grep -q 'data-aksi="EXPORT_CSV"' <<< "${KETUA_DASH}"
 grep -q 'data-aksi="CETAK_LAPORAN"' <<< "${KETUA_DASH}"
+grep -q 'data-aksi="TAMBAH_ANGGARAN"' <<< "${KETUA_DASH}"
 grep -q 'data-aksi="LOGOUT"' <<< "${KETUA_DASH}"
 
 KETUA_PRINT_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/laporan_cetak.php?scope=all")"
 grep -q 'Seluruh Data' <<< "${KETUA_PRINT_HTML}"
 grep -q 'Ketua Umum UKM UMC' <<< "${KETUA_PRINT_HTML}"
-echo "[CHECK] Ketua can inspect full read-only Audit Log (incl. CETAK_LAPORAN), Master Anggota & Print Report OK"
+echo "[CHECK] Ketua can inspect full read-only Audit Log (incl. CETAK_LAPORAN & ANGGARAN), Master Anggota, Anggaran & Print Report OK"
 
 KETUA_CSRF="$(extract_csrf "${KETUA_DASH}")"
 test -n "${KETUA_CSRF}"
@@ -405,7 +476,11 @@ RBAC_ANGGOTA_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' \
   -d "csrf_token=${KETUA_CSRF}&aksi=tambah_anggota&nim=23.01.53.7777&nama=Denied&divisi=Umum" \
   "${BASE_URL}/index.php")"
 test "${RBAC_ANGGOTA_CODE}" -eq 403
-echo "[CHECK] Ketua RBAC 403 on bendahara-only POST (backup & anggota) OK"
+RBAC_ANGGARAN_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' \
+  -d "csrf_token=${KETUA_CSRF}&aksi=tambah_anggaran&kategori=Denied&bulan=Juli&tahun=2026&batas_nominal=50000" \
+  "${BASE_URL}/index.php")"
+test "${RBAC_ANGGARAN_CODE}" -eq 403
+echo "[CHECK] Ketua RBAC 403 on bendahara-only POST (backup, anggota & anggaran) OK"
 
 # Reject weak password
 WEAK_RESP="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
