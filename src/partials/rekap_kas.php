@@ -36,12 +36,9 @@ $has_any_member = $denominator_basis > 0;
                 $count = (int)$item['jumlah_anggota'];
                 $pct = $has_any_member ? min(100, (int)round(($count / $total_unik) * 100)) : 0;
 
-                $query = [];
-                if ($keyword !== '') $query['q'] = $keyword;
-                if (!$is_active) $query['bulan'] = $item['bulan'];
-                if ($filter_jenis !== '') $query['jenis'] = $filter_jenis;
-                if ($limit_view === 'all') $query['limit'] = 'all';
-                $href = 'index.php' . (!empty($query) ? '?' . http_build_query($query) : '');
+                $href = $is_active
+                    ? build_query_url($current_filters ?? [], [], ['bulan', 'page_kas'])
+                    : build_query_url($current_filters ?? [], ['bulan' => $item['bulan']], ['page_kas']);
                 ?>
                 <div class="col-6 col-sm-4 col-md-3 col-lg-2">
                     <a href="<?= e($href) ?>"

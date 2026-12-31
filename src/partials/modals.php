@@ -159,6 +159,7 @@
                             <option value="kas">Uang Kas Anggota</option>
                             <option value="transaksi">Arus Kas Umum</option>
                             <option value="anggota">Master Anggota</option>
+                            <option value="anggaran">Anggaran Bulanan</option>
                             <option value="export">Export &amp; Backup</option>
                         </select>
                     </div>
@@ -225,6 +226,7 @@
 </div>
 
 <?php require __DIR__ . '/modal_anggota.php'; ?>
+<?php require __DIR__ . '/modal_anggaran.php'; ?>
 
 <?php if ($role === 'bendahara'): ?>
 <!-- 3. Modal Pop-up Tambah Data Baru (Tab Uang Kas & Arus Kas) -->
@@ -290,8 +292,17 @@
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label small text-secondary">Nominal (Rp)</label>
-                                    <input type="number" name="nominal" class="form-control" min="1000" step="500" placeholder="15000" required>
+                                    <label class="form-label small text-secondary" for="kasNominalInput">Nominal (Rp)</label>
+                                    <input type="number" id="kasNominalInput" name="nominal" class="form-control js-nominal-input" data-preview-target="kasNominalPreview" min="1000" step="500" placeholder="15000" required>
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mt-1">
+                                        <span class="small text-info fw-semibold js-nominal-preview" id="kasNominalPreview">Format: Rp 0</span>
+                                        <div class="d-flex gap-1" role="group" aria-label="Nominal cepat kas">
+                                            <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="kasNominalInput" data-nominal="10000" style="font-size:0.72rem;">10k</button>
+                                            <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="kasNominalInput" data-nominal="15000" style="font-size:0.72rem;">15k</button>
+                                            <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="kasNominalInput" data-nominal="20000" style="font-size:0.72rem;">20k</button>
+                                            <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="kasNominalInput" data-nominal="25000" style="font-size:0.72rem;">25k</button>
+                                        </div>
+                                    </div>
                                 </div>
                                 <div class="col-md-4">
                                     <label class="form-label small text-secondary">Tanggal Bayar</label>
@@ -326,8 +337,17 @@
                                     <input type="text" name="kategori" class="form-control" placeholder="Dana Kemahasiswaan / Sewa Kamera / Konsumsi" required>
                                 </div>
                                 <div class="col-md-6">
-                                    <label class="form-label small text-secondary">Nominal (Rp)</label>
-                                    <input type="number" name="nominal" class="form-control" min="1000" step="500" placeholder="100000" required>
+                                    <label class="form-label small text-secondary" for="trxNominalInput">Nominal (Rp)</label>
+                                    <input type="number" id="trxNominalInput" name="nominal" class="form-control js-nominal-input" data-preview-target="trxNominalPreview" min="1000" step="500" placeholder="100000" required>
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mt-1">
+                                        <span class="small text-info fw-semibold js-nominal-preview" id="trxNominalPreview">Format: Rp 0</span>
+                                        <div class="d-flex gap-1" role="group" aria-label="Nominal cepat transaksi">
+                                            <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="trxNominalInput" data-nominal="25000" style="font-size:0.72rem;">25k</button>
+                                            <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="trxNominalInput" data-nominal="50000" style="font-size:0.72rem;">50k</button>
+                                            <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="trxNominalInput" data-nominal="100000" style="font-size:0.72rem;">100k</button>
+                                            <button type="button" class="btn btn-outline-info btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="trxNominalInput" data-nominal="250000" style="font-size:0.72rem;">250k</button>
+                                        </div>
+                                    </div>
                                 </div>
                                 <div class="col-md-6">
                                     <label class="form-label small text-secondary">Tanggal Transaksi</label>
@@ -380,8 +400,16 @@
                             </select>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small text-secondary">Nominal (Rp)</label>
-                            <input type="number" name="nominal" id="editKasNominal" class="form-control" min="1000" required>
+                            <label class="form-label small text-secondary" for="editKasNominal">Nominal (Rp)</label>
+                            <input type="number" name="nominal" id="editKasNominal" class="form-control js-nominal-input" data-preview-target="editKasNominalPreview" min="1000" required>
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mt-1">
+                                <span class="small text-warning fw-semibold js-nominal-preview" id="editKasNominalPreview">Format: Rp 0</span>
+                                <div class="d-flex gap-1" role="group" aria-label="Nominal cepat edit kas">
+                                    <button type="button" class="btn btn-outline-warning btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="editKasNominal" data-nominal="10000" style="font-size:0.72rem;">10k</button>
+                                    <button type="button" class="btn btn-outline-warning btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="editKasNominal" data-nominal="15000" style="font-size:0.72rem;">15k</button>
+                                    <button type="button" class="btn btn-outline-warning btn-sm py-0 px-2 rounded-pill js-nominal-preset" data-target="editKasNominal" data-nominal="20000" style="font-size:0.72rem;">20k</button>
+                                </div>
+                            </div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small text-secondary">Tanggal Bayar</label>
@@ -427,8 +455,9 @@
                             <input type="text" name="kategori" id="editTrxKategori" class="form-control" required>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small text-secondary">Nominal (Rp)</label>
-                            <input type="number" name="nominal" id="editTrxNominal" class="form-control" min="1000" required>
+                            <label class="form-label small text-secondary" for="editTrxNominal">Nominal (Rp)</label>
+                            <input type="number" name="nominal" id="editTrxNominal" class="form-control js-nominal-input" data-preview-target="editTrxNominalPreview" min="1000" required>
+                            <div class="small text-warning fw-semibold mt-1 js-nominal-preview" id="editTrxNominalPreview">Format: Rp 0</div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small text-secondary">Tanggal</label>
