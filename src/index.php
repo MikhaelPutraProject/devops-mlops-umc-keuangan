@@ -102,6 +102,7 @@ $csrf_token = generate_csrf_token();
     <?php require __DIR__ . '/partials/rekap_kas.php'; ?>
     <?php require __DIR__ . '/partials/charts.php'; ?>
     <?php require __DIR__ . '/partials/budget_alerts.php'; ?>
+    <?php require __DIR__ . '/partials/smart_insights.php'; ?>
 
     <!-- Bar Pencarian, Filter Rentang Tanggal, Sorting, Active Filter Chips, & Tambah Data -->
     <div class="bento-card p-3 p-md-4 mb-4">
@@ -321,7 +322,18 @@ $csrf_token = generate_csrf_token();
                                         <?php endif; ?>
                                     </td>
                                     <td>
-                                        <div class="fw-semibold text-white small"><?= e($trx['kategori']) ?></div>
+                                        <?php $anom_reason = ($trx['jenis'] === 'keluar') ? ($anomaly_ids[(int)$trx['id']] ?? null) : null; ?>
+                                        <div class="fw-semibold text-white small d-flex flex-wrap align-items-center gap-1">
+                                            <span><?= e($trx['kategori']) ?></span>
+                                            <?php if ($anom_reason !== null): ?>
+                                                <span class="badge bg-warning bg-opacity-25 text-warning rounded-pill js-anomaly-badge"
+                                                    data-anomaly-id="<?= (int)$trx['id'] ?>"
+                                                    title="<?= e($anom_reason) ?>"
+                                                    style="font-size: 0.68rem;">
+                                                    <i class="bi bi-exclamation-diamond-fill me-1" aria-hidden="true"></i>Perlu Review
+                                                </span>
+                                            <?php endif; ?>
+                                        </div>
                                         <div class="text-secondary text-truncate" style="max-width: 190px; font-size: 0.74rem;">
                                             <?= e($trx['tanggal']) ?> • <?= e($trx['deskripsi']) ?>
                                         </div>
