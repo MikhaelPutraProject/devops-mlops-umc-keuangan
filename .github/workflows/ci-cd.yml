@@ -32,11 +32,44 @@ jobs:
         run: |
           find src tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
 
-      - name: Run unit & security tests
-        run: php tests/security_test.php
+      - name: Bash test scripts syntax check
+        run: bash -n tests/smoke_test.sh tests/verify_migrations.sh
+
+      - name: Run unit & security tests (strict E_ALL)
+        run: php -d error_reporting=E_ALL -d display_errors=1 tests/security_test.php
+
+  trivy-security-scan:
+    name: Trivy Container & Config Security Scan
+    runs-on: ubuntu-latest
+    needs: php-ci
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build application Docker image for security scan
+        run: docker build -t umc-keuangan:trivy-scan .
+
+      - name: Run Trivy vulnerability scanner (Docker image)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: "umc-keuangan:trivy-scan"
+          format: "table"
+          exit-code: "0"
+          ignore-unfixed: true
+          vuln-type: "os,library"
+          severity: "CRITICAL,HIGH"
+
+      - name: Run Trivy IaC & Dockerfile misconfiguration scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: "config"
+          scan-ref: "."
+          format: "table"
+          exit-code: "0"
+          severity: "CRITICAL,HIGH"
 
   docker-smoke-test:
-    name: Docker Build & E2E Smoke Test
+    name: Docker Build, Migration Check & E2E Smoke Test
     runs-on: ubuntu-latest
     needs: php-ci
     steps:
@@ -68,8 +101,22 @@ jobs:
           docker compose logs
           exit 1
 
+      - name: Verify sequential SQL migrations (001-004)
+        env:
+          MYSQL_ROOT_PASSWORD: umc_ci_root_password_123
+        run: bash tests/verify_migrations.sh umc-keuangan-db
+
       - name: Run E2E HTTP smoke tests
         run: bash tests/smoke_test.sh http://127.0.0.1:8080
+
+      - name: Verify zero PHP runtime warnings/errors in Apache logs
+        run: |
+          APP_LOGS="$(docker compose logs app 2>&1 || true)"
+          if grep -E 'PHP (Fatal error|Warning|Notice|Deprecated|Parse error)' <<< "${APP_LOGS}"; then
+            echo "PHP runtime warning/error detected in container logs!" >&2
+            exit 1
+          fi
+          echo "Zero PHP warnings/errors in Apache container logs."
 
       - name: Print logs on failure
         if: failure()
@@ -82,7 +129,7 @@ jobs:
   publish-image:
     name: Publish Docker Image to GHCR
     runs-on: ubuntu-latest
-    needs: docker-smoke-test
+    needs: [docker-smoke-test, trivy-security-scan]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
