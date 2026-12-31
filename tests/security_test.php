@@ -302,5 +302,81 @@ $dbSql004 = file_get_contents(__DIR__ . '/../docs/database.sql');
 assert_true(str_contains($mig004, 'CREATE TABLE IF NOT EXISTS anggaran_bulanan') && str_contains($mig004, 'uq_anggaran_kategori_bulan_tahun'), 'Migration 004 defines anggaran_bulanan idempotently with unique key');
 assert_true(str_contains($dbSql004, 'CREATE TABLE IF NOT EXISTS anggaran_bulanan') && str_contains($dbSql004, 'uq_anggaran_kategori_bulan_tahun'), 'docs/database.sql includes anggaran_bulanan table');
 
+// 18. Smart Finance Insight (Weighted Cashflow Forecast, Runway & Anomaly Detection)
+$fcSurplus = compute_weighted_cashflow_forecast(
+    [
+        'kas'    => [50000, 100000, 150000, 0],
+        'masuk'  => [0, 0, 0, 0],
+        'keluar' => [20000, 40000, 60000, 0],
+    ],
+    500000
+);
+// Weights 1, 2, 3 (sum=6): inflow=(50k*1 + 100k*2 + 150k*3)/6 = 700k/6 = 116666.67; outflow=280k/6=46666.67; net=70000
+assert_true(
+    $fcSurplus['active_months'] === 3 &&
+    $fcSurplus['trend'] === 'surplus' &&
+    $fcSurplus['projected_net'] === 70000.0 &&
+    $fcSurplus['projected_next_balance'] === 570000.0 &&
+    $fcSurplus['runway_months'] === 10.7,
+    'compute_weighted_cashflow_forecast() calculates weighted moving average surplus and runway accurately'
+);
+
+$fcDeficit = compute_weighted_cashflow_forecast(
+    [
+        'kas'    => [20000, 20000],
+        'masuk'  => [0, 0],
+        'keluar' => [100000, 100000],
+    ],
+    250000
+);
+assert_true(
+    $fcDeficit['trend'] === 'defisit' &&
+    $fcDeficit['projected_net'] === -80000.0 &&
+    $fcDeficit['projected_next_balance'] === 170000.0 &&
+    $fcDeficit['runway_months'] === 2.5,
+    'compute_weighted_cashflow_forecast() detects deficit trend and computes burn runway'
+);
+
+$fcEmpty = compute_weighted_cashflow_forecast(['kas' => [0, 0], 'masuk' => [0, 0], 'keluar' => [0, 0]], 125000);
+assert_true(
+    $fcEmpty['active_months'] === 0 &&
+    $fcEmpty['runway_months'] === null &&
+    $fcEmpty['projected_next_balance'] === 125000.0,
+    'compute_weighted_cashflow_forecast() handles empty activity history safely'
+);
+
+$anomCat = detect_expense_anomalies([
+    ['id' => 1, 'kategori' => 'Konsumsi', 'nominal' => 15000, 'tanggal' => '2026-08-01', 'deskripsi' => 'Snack 1'],
+    ['id' => 2, 'kategori' => 'Konsumsi', 'nominal' => 16000, 'tanggal' => '2026-08-02', 'deskripsi' => 'Snack 2'],
+    ['id' => 3, 'kategori' => 'Konsumsi', 'nominal' => 14000, 'tanggal' => '2026-08-03', 'deskripsi' => 'Snack 3'],
+    ['id' => 4, 'kategori' => 'Konsumsi', 'nominal' => 250000, 'tanggal' => '2026-08-04', 'deskripsi' => 'Catering Ekstrem'],
+]);
+assert_true(
+    count($anomCat['anomalies']) === 1 &&
+    $anomCat['anomalies'][0]['id'] === 4 &&
+    isset($anomCat['anomaly_ids'][4]) &&
+    !isset($anomCat['anomaly_ids'][1]),
+    'detect_expense_anomalies() flags extreme category outlier without false positives on baseline rows'
+);
+
+$anomGlobal = detect_expense_anomalies([
+    ['id' => 10, 'kategori' => 'ATK', 'nominal' => 10000, 'tanggal' => '2026-08-01', 'deskripsi' => 'Pulpen'],
+    ['id' => 11, 'kategori' => 'Parkir', 'nominal' => 12000, 'tanggal' => '2026-08-02', 'deskripsi' => 'Parkir'],
+    ['id' => 12, 'kategori' => 'Print', 'nominal' => 11000, 'tanggal' => '2026-08-03', 'deskripsi' => 'Proposal'],
+    ['id' => 13, 'kategori' => 'Kamera', 'nominal' => 200000, 'tanggal' => '2026-08-04', 'deskripsi' => 'Lensa'],
+]);
+assert_true(
+    count($anomGlobal['anomalies']) === 1 &&
+    $anomGlobal['anomalies'][0]['id'] === 13,
+    'detect_expense_anomalies() flags extreme cross-category global outlier'
+);
+
+$anomUniform = detect_expense_anomalies([
+    ['id' => 20, 'kategori' => 'Konsumsi', 'nominal' => 50000, 'tanggal' => '2026-08-01', 'deskripsi' => 'A'],
+    ['id' => 21, 'kategori' => 'Konsumsi', 'nominal' => 50000, 'tanggal' => '2026-08-02', 'deskripsi' => 'B'],
+    ['id' => 22, 'kategori' => 'Konsumsi', 'nominal' => 50000, 'tanggal' => '2026-08-03', 'deskripsi' => 'C'],
+]);
+assert_true(count($anomUniform['anomalies']) === 0, 'detect_expense_anomalies() produces zero anomalies on uniform expenses');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

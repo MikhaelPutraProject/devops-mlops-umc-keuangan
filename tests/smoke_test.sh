@@ -60,6 +60,10 @@ ANGGARAN_INC_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/include
 echo "[CHECK] GET /includes/anggaran.php -> HTTP ${ANGGARAN_INC_CODE}"
 test "${ANGGARAN_INC_CODE}" -eq 403
 
+INSIGHTS_INC_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/includes/insights.php")"
+echo "[CHECK] GET /includes/insights.php -> HTTP ${INSIGHTS_INC_CODE}"
+test "${INSIGHTS_INC_CODE}" -eq 403
+
 PARTIALS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/modals.php")"
 echo "[CHECK] GET /partials/modals.php -> HTTP ${PARTIALS_CODE}"
 test "${PARTIALS_CODE}" -eq 403
@@ -87,6 +91,10 @@ test "${CHARTS_PARTIAL_CODE}" -eq 403
 BUDGET_ALERTS_PARTIAL_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/budget_alerts.php")"
 echo "[CHECK] GET /partials/budget_alerts.php -> HTTP ${BUDGET_ALERTS_PARTIAL_CODE}"
 test "${BUDGET_ALERTS_PARTIAL_CODE}" -eq 403
+
+INSIGHTS_PARTIAL_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/partials/smart_insights.php")"
+echo "[CHECK] GET /partials/smart_insights.php -> HTTP ${INSIGHTS_PARTIAL_CODE}"
+test "${INSIGHTS_PARTIAL_CODE}" -eq 403
 
 CSS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/css/dashboard.css")"
 JS_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}/assets/js/dashboard.js")"
@@ -450,6 +458,38 @@ for tid in ${BTRX_IDS}; do
   curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=transaksi&id=${tid}" "${BASE_URL}/index.php" > /dev/null
 done
 echo "[CHECK] Budgeting CRUD, duplicate guard, threshold alerts (Waspada/Over/Aman) & cleanup OK"
+
+# 8F. Smart Finance Insight (Weighted Forecast, Runway & Outlier Anomaly Detection Badge)
+grep -q 'id="smartInsightSection"' <<< "${DASHBOARD_HTML}"
+grep -q 'id="insightProjectedBalance"' <<< "${DASHBOARD_HTML}"
+grep -q 'id="insightRunway"' <<< "${DASHBOARD_HTML}"
+grep -q 'id="insightAnomalyCount"' <<< "${DASHBOARD_HTML}"
+
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_transaksi&jenis=keluar&kategori=InsightTestKonsumsi&nominal=15000&tanggal=2026-08-01&deskripsi=BaseSnack1" \
+  "${BASE_URL}/index.php" > /dev/null
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_transaksi&jenis=keluar&kategori=InsightTestKonsumsi&nominal=16000&tanggal=2026-08-02&deskripsi=BaseSnack2" \
+  "${BASE_URL}/index.php" > /dev/null
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_transaksi&jenis=keluar&kategori=InsightTestKonsumsi&nominal=14000&tanggal=2026-08-03&deskripsi=BaseSnack3" \
+  "${BASE_URL}/index.php" > /dev/null
+INSIGHT_OUTLIER_HTML="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_transaksi&jenis=keluar&kategori=InsightTestKonsumsi&nominal=250000&tanggal=2026-08-04&deskripsi=OutlierTestTrx" \
+  "${BASE_URL}/index.php")"
+
+grep -q 'id="insightAnomalyList"' <<< "${INSIGHT_OUTLIER_HTML}"
+grep -q 'OutlierTestTrx' <<< "${INSIGHT_OUTLIER_HTML}"
+grep -q 'js-anomaly-badge' <<< "${INSIGHT_OUTLIER_HTML}"
+grep -q 'Perlu Review' <<< "${INSIGHT_OUTLIER_HTML}"
+
+INSIGHT_TRX_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?q=InsightTestKonsumsi&limit=all")"
+FLAT_ITRX="${INSIGHT_TRX_HTML//$'\n'/ }"
+ITRX_IDS="$(grep -oE 'data-tipe="transaksi"[[:space:]]+data-id="[0-9]+"[[:space:]]+data-info="Transaksi: InsightTestKonsumsi"' <<< "${FLAT_ITRX}" | sed -E 's/.*data-id="([0-9]+)".*/\1/')"
+for itid in ${ITRX_IDS}; do
+  curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=transaksi&id=${itid}" "${BASE_URL}/index.php" > /dev/null
+done
+echo "[CHECK] Smart Finance Insight (forecast, runway, outlier detection & Perlu Review badge) OK"
 
 # 9. Logout clears session
 curl -fsS -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" "${BASE_URL}/logout.php" > /dev/null
