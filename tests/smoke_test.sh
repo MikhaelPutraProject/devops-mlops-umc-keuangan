@@ -16,6 +16,7 @@ echo "=== Running End-to-End Smoke Tests against ${BASE_URL} ==="
 HEALTH_RESP="$(curl -fsS "${BASE_URL}/health.php")"
 echo "[CHECK] /health.php -> ${HEALTH_RESP}"
 grep -q '"status":"ok"' <<< "${HEALTH_RESP}"
+grep -q '"version":"1.0.0"' <<< "${HEALTH_RESP}"
 grep -q '"database":"connected"' <<< "${HEALTH_RESP}"
 
 # 2. Unauthenticated /index.php and /laporan_cetak.php redirect to login.php

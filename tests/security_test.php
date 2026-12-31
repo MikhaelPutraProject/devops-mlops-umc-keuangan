@@ -427,5 +427,24 @@ assert_true(
     'docker/apache/security.conf protects config, includes, partials, and setup_users.php'
 );
 
+// 20. Release v1.0.0 artifacts & metadata checks
+$verContent = trim((string)file_get_contents(__DIR__ . '/../VERSION'));
+assert_true($verContent === '1.0.0', 'VERSION file specifies 1.0.0');
+
+$changelog = (string)file_get_contents(__DIR__ . '/../CHANGELOG.md');
+assert_true(str_contains($changelog, '[1.0.0]') && str_contains($changelog, 'Smart Finance Insight'), 'CHANGELOG.md documents v1.0.0 release');
+
+$bundleSql = (string)file_get_contents(__DIR__ . '/../docs/migrations/all_migrations_v1.0.0.sql');
+assert_true(
+    str_contains($bundleSql, 'audit_logs') &&
+    str_contains($bundleSql, 'uq_uang_kas_nim_bulan') &&
+    str_contains($bundleSql, 'anggota') &&
+    str_contains($bundleSql, 'anggaran_bulanan'),
+    'all_migrations_v1.0.0.sql bundles all 4 migrations idempotently'
+);
+
+$hostingGuide = (string)file_get_contents(__DIR__ . '/../docs/PANDUAN_UPDATE_HOSTING.md');
+assert_true(str_contains($hostingGuide, 'all_migrations_v1.0.0.sql') && str_contains($hostingGuide, 'Backup DB'), 'docs/PANDUAN_UPDATE_HOSTING.md provides safe production update steps');
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);
