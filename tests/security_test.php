@@ -378,5 +378,54 @@ $anomUniform = detect_expense_anomalies([
 ]);
 assert_true(count($anomUniform['anomalies']) === 0, 'detect_expense_anomalies() produces zero anomalies on uniform expenses');
 
+// 19. Strict CSP & QA static checks (zero inline JS/event handlers, migrations 001-004, Apache/htaccess guards)
+$phpViewFiles = array_merge(
+    glob(__DIR__ . '/../src/*.php') ?: [],
+    glob(__DIR__ . '/../src/partials/*.php') ?: []
+);
+$inlineViolations = [];
+foreach ($phpViewFiles as $vf) {
+    $src = file_get_contents($vf);
+    if (preg_match('/<script(?![^>]*(?:\bsrc=|\btype="application\/json"))/i', $src)) {
+        $inlineViolations[] = basename($vf) . ' (<script>)';
+    }
+    if (preg_match('/\bon(?:click|submit|change|input|load|error)\s*=/i', $src)) {
+        $inlineViolations[] = basename($vf) . ' (inline event handler)';
+    }
+}
+assert_true(empty($inlineViolations), 'All PHP views have zero inline <script> blocks or inline JS event handlers' . (empty($inlineViolations) ? '' : ': ' . implode(', ', $inlineViolations)));
+
+$requiredMigrations = [
+    '001_add_audit_logs.sql',
+    '002_unique_uang_kas_nim_bulan.sql',
+    '003_add_anggota.sql',
+    '004_add_anggaran.sql',
+];
+$allMigExist = true;
+foreach ($requiredMigrations as $mf) {
+    $path = __DIR__ . '/../docs/migrations/' . $mf;
+    if (!is_file($path) || filesize($path) === 0) {
+        $allMigExist = false;
+    }
+}
+assert_true($allMigExist, 'All sequential SQL migrations (001-004) exist and are non-empty');
+
+$htaccessDirs = ['config', 'includes', 'partials'];
+$allHtaccessOk = true;
+foreach ($htaccessDirs as $dir) {
+    $htPath = __DIR__ . '/../src/' . $dir . '/.htaccess';
+    $htContent = is_file($htPath) ? (string)file_get_contents($htPath) : '';
+    if (!str_contains($htContent, 'Require all denied')) {
+        $allHtaccessOk = false;
+    }
+}
+assert_true($allHtaccessOk, 'src/config, src/includes, and src/partials each have .htaccess with Require all denied');
+
+$apacheSec = file_get_contents(__DIR__ . '/../docker/apache/security.conf');
+assert_true(
+    str_contains($apacheSec, 'includes') && str_contains($apacheSec, 'partials') && str_contains($apacheSec, 'config') && str_contains($apacheSec, 'setup_users.php'),
+    'docker/apache/security.conf protects config, includes, partials, and setup_users.php'
+);
+
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed === 0 ? 0 : 1);

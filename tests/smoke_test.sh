@@ -491,13 +491,50 @@ for itid in ${ITRX_IDS}; do
 done
 echo "[CHECK] Smart Finance Insight (forecast, runway, outlier detection & Perlu Review badge) OK"
 
+# 8G. CSRF Tamper Guard & Accounting Balance Consistency QA
+TAMPER_RESP="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=0000000000000000000000000000000000000000000000000000000000000000&aksi=tambah_kas&nim_anggota=23.01.53.9999&nama_anggota=TamperBlocked&bulan_tagihan=Agustus&nominal=10000&tanggal_bayar=2026-08-10&keterangan=Tamper" \
+  "${BASE_URL}/index.php")"
+grep -q 'Token keamanan CSRF tidak valid' <<< "${TAMPER_RESP}"
+if grep -q 'data-info="Uang Kas: TamperBlocked' <<< "${TAMPER_RESP}"; then
+  echo "[FAIL] Tampered CSRF POST mutated uang_kas!" >&2
+  exit 1
+fi
+
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_kas&nim_anggota=23.01.53.9701&nama_anggota=BalanceQATest&bulan_tagihan=September&nominal=30000&tanggal_bayar=2026-09-10&keterangan=BalanceQATest" \
+  "${BASE_URL}/index.php" > /dev/null
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_transaksi&jenis=masuk&kategori=BalanceQATest&nominal=50000&tanggal=2026-09-11&deskripsi=BalanceQATestMasuk" \
+  "${BASE_URL}/index.php" > /dev/null
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${DASH_CSRF}&aksi=tambah_transaksi&jenis=keluar&kategori=BalanceQATest&nominal=20000&tanggal=2026-09-12&deskripsi=BalanceQATestKeluar" \
+  "${BASE_URL}/index.php" > /dev/null
+
+CSV_BAL="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?export=excel&scope=filtered&q=BalanceQATest")"
+grep -q 'Total Uang Kas Anggota",1,30000' <<< "${CSV_BAL}"
+grep -q 'Total Uang Masuk Lain",1,50000' <<< "${CSV_BAL}"
+grep -q 'Total Uang Keluar",1,20000' <<< "${CSV_BAL}"
+grep -q 'Saldo Bersih Periode",3,60000' <<< "${CSV_BAL}"
+
+BAL_HTML="$(curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/index.php?q=BalanceQATest&limit=all")"
+FLAT_BAL="${BAL_HTML//$'\n'/ }"
+BAL_KAS_ID="$(grep -oE 'data-tipe="kas"[[:space:]]+data-id="[0-9]+"[[:space:]]+data-info="Uang Kas: BalanceQATest' <<< "${FLAT_BAL}" | sed -n '1s/.*data-id="\([0-9]*\)".*/\1/p')"
+BAL_TRX_IDS="$(grep -oE 'data-tipe="transaksi"[[:space:]]+data-id="[0-9]+"[[:space:]]+data-info="Transaksi: BalanceQATest"' <<< "${FLAT_BAL}" | sed -E 's/.*data-id="([0-9]+)".*/\1/')"
+test -n "${BAL_KAS_ID}"
+curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=kas&id=${BAL_KAS_ID}" "${BASE_URL}/index.php" > /dev/null
+for btid in ${BAL_TRX_IDS}; do
+  curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -d "csrf_token=${DASH_CSRF}&aksi=hapus_data&tipe=transaksi&id=${btid}" "${BASE_URL}/index.php" > /dev/null
+done
+echo "[CHECK] CSRF tamper guard & accounting balance consistency (30k+50k-20k=60k) OK"
+
 # 9. Logout clears session
 curl -fsS -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" "${BASE_URL}/logout.php" > /dev/null
 POST_LOGOUT_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' "${BASE_URL}/index.php")"
 test "${POST_LOGOUT_CODE}" -eq 302
 echo "[CHECK] Logout session teardown OK"
 
-# 10. Ketua login, audit log & anggota visibility, RBAC 403 on bendahara-only POST, and self-service password change E2E
+# 10. Ketua login, audit log & anggota visibility, full RBAC 403 matrix, and self-service password change E2E
 KETUA_LOGIN_BODY="$(curl -fsS -c "${COOKIE_JAR}" "${BASE_URL}/login.php")"
 KETUA_LOGIN_CSRF="$(extract_csrf "${KETUA_LOGIN_BODY}")"
 test -n "${KETUA_LOGIN_CSRF}"
@@ -525,20 +562,14 @@ echo "[CHECK] Ketua can inspect full read-only Audit Log (incl. CETAK_LAPORAN & 
 KETUA_CSRF="$(extract_csrf "${KETUA_DASH}")"
 test -n "${KETUA_CSRF}"
 
-# Ketua must still get 403 on bendahara-only POST actions
-RBAC_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' \
-  -d "csrf_token=${KETUA_CSRF}&aksi=backup_sql" \
-  "${BASE_URL}/index.php")"
-test "${RBAC_CODE}" -eq 403
-RBAC_ANGGOTA_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' \
-  -d "csrf_token=${KETUA_CSRF}&aksi=tambah_anggota&nim=23.01.53.7777&nama=Denied&divisi=Umum" \
-  "${BASE_URL}/index.php")"
-test "${RBAC_ANGGOTA_CODE}" -eq 403
-RBAC_ANGGARAN_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' \
-  -d "csrf_token=${KETUA_CSRF}&aksi=tambah_anggaran&kategori=Denied&bulan=Juli&tahun=2026&batas_nominal=50000" \
-  "${BASE_URL}/index.php")"
-test "${RBAC_ANGGARAN_CODE}" -eq 403
-echo "[CHECK] Ketua RBAC 403 on bendahara-only POST (backup, anggota & anggaran) OK"
+# Ketua must get HTTP 403 across ALL 12 bendahara-only POST actions
+for denied_action in backup_sql tambah_kas edit_kas hapus_data tambah_transaksi edit_transaksi tambah_anggota edit_anggota hapus_anggota tambah_anggaran edit_anggaran hapus_anggaran; do
+  RBAC_CODE="$(curl -s -b "${COOKIE_JAR}" -o /dev/null -w '%{http_code}' \
+    -d "csrf_token=${KETUA_CSRF}&aksi=${denied_action}&id=1" \
+    "${BASE_URL}/index.php")"
+  test "${RBAC_CODE}" -eq 403
+done
+echo "[CHECK] Ketua full 12-action RBAC 403 matrix OK"
 
 # Reject weak password
 WEAK_RESP="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
@@ -573,5 +604,40 @@ RESTORE_RESP="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
 grep -q 'Password akun Anda berhasil diperbarui' <<< "${RESTORE_RESP}"
 curl -fsS -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" "${BASE_URL}/logout.php" > /dev/null
 echo "[CHECK] Relogin with updated password & restore OK"
+
+# 11. Brute-force 5x failed login lockout simulation & LOGIN_LOCKED audit verification
+BF_COOKIE="$(mktemp)"
+trap 'rm -f "$COOKIE_JAR" "$BF_COOKIE"' EXIT
+BF_PAGE="$(curl -fsS -c "${BF_COOKIE}" "${BASE_URL}/login.php")"
+BF_CSRF="$(extract_csrf "${BF_PAGE}")"
+test -n "${BF_CSRF}"
+
+for attempt in 1 2 3 4; do
+  BF_FAIL="$(curl -fsSL -b "${BF_COOKIE}" -c "${BF_COOKIE}" \
+    -d "csrf_token=${BF_CSRF}&username=ketua&password=WrongPassword${attempt}" \
+    "${BASE_URL}/login.php")"
+  grep -q 'Username atau password yang Anda masukkan salah' <<< "${BF_FAIL}"
+done
+
+BF_LOCK="$(curl -fsSL -b "${BF_COOKIE}" -c "${BF_COOKIE}" \
+  -d "csrf_token=${BF_CSRF}&username=ketua&password=WrongPassword5" \
+  "${BASE_URL}/login.php")"
+grep -q 'Akun dikunci 15 menit' <<< "${BF_LOCK}"
+
+# Even with the correct password, locked account must remain blocked
+BF_STILL_LOCKED="$(curl -fsSL -b "${BF_COOKIE}" -c "${BF_COOKIE}" \
+  -d "csrf_token=${BF_CSRF}&username=ketua&password=PasswordUMC%232026" \
+  "${BASE_URL}/login.php")"
+grep -q 'Akun dikunci sementara' <<< "${BF_STILL_LOCKED}"
+
+# Verify LOGIN_LOCKED was recorded in Audit Log via Bendahara session
+VERIFY_LOGIN_PAGE="$(curl -fsS -c "${COOKIE_JAR}" "${BASE_URL}/login.php")"
+VERIFY_CSRF="$(extract_csrf "${VERIFY_LOGIN_PAGE}")"
+VERIFY_DASH="$(curl -fsSL -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
+  -d "csrf_token=${VERIFY_CSRF}&username=bendahara&password=PasswordUMC%232026" \
+  "${BASE_URL}/login.php")"
+grep -q 'data-aksi="LOGIN_LOCKED"' <<< "${VERIFY_DASH}"
+curl -fsS -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" "${BASE_URL}/logout.php" > /dev/null
+echo "[CHECK] Brute-force 5x login lockout & LOGIN_LOCKED audit log OK"
 
 echo "=== All Smoke Tests Passed! ==="
