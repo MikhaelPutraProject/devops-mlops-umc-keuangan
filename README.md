@@ -1,7 +1,13 @@
-# Sistem Manajemen Keuangan UMC (Unisbank Media Center)
+# Sistem Manajemen Keuangan UMC (Unisbank Media Center) — `v1.0.0`
+
+[![CI/CD — UMC Keuangan](https://github.com/MikhaelPutraProject/devops-mlops-umc-keuangan/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/MikhaelPutraProject/devops-mlops-umc-keuangan/actions/workflows/ci-cd.yml)
+![Release](https://img.shields.io/badge/release-v1.0.0-6366f1?style=flat)
+![PHP](https://img.shields.io/badge/PHP-8.3-777BB4?style=flat)
+![MySQL](https://img.shields.io/badge/MySQL-8.0%20%2F%20MariaDB-4479A1?style=flat)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat)
 
 ## 🌐 Live Demo Aplikasi
-Aplikasi ini telah di-*deploy* dan dapat diakses langsung secara online melalui tautan berikut:
+Aplikasi ini telah di-*deploy* dan dapat diakses langsung secara online melalui tautan berikut:  
 👉 **[https://umcproject.web.id/umc-keuangan](https://umcproject.web.id/umc-keuangan)**
 
 ### 🔐 Akun Akses Sistem (Login Credentials)
@@ -9,13 +15,15 @@ Gunakan akun berikut untuk menguji coba fitur berdasarkan hak akses (*Role-Based
 
 | Peran Pengguna | Username | Password | Hak Akses Utama |
 | :--- | :--- | :--- | :--- |
-| **Bendahara UMC** | `bendahara` | `PasswordUMC#2026` | **Full Access (CRUD):** Input/Edit/Hapus Uang Kas & Arus Kas, Export Excel, Backup Database SQL |
-| **Ketua UKM UMC** | `ketua` | `PasswordUMC#2026` | **Monitoring & Audit:** Melihat saldo *real-time*, filter & pencarian data, lihat detail, dan Export Excel |
+| **Bendahara UMC** | `bendahara` | `PasswordUMC#2026` | **Full Access (CRUD):** Kelola Uang Kas, Arus Kas, Master Anggota, Anggaran Bulanan, Export Excel/CSV, Cetak PDF, Backup Database SQL, & Ganti Password Mandiri |
+| **Ketua UKM UMC** | `ketua` | `PasswordUMC#2026` | **Monitoring & Audit (Read-Only):** Pantau saldo, grafik analitik, anggaran, Smart Finance Insight, Master Anggota, Audit Log penuh, Export Excel/CSV, Cetak PDF, & Ganti Password Mandiri |
 
 ---
 
 ## Deskripsi
-Aplikasi berbasis web dengan keamanan ketat dan antarmuka modern (*Dark Glassmorphism UI*) yang digunakan untuk mencatat, mengelola, dan memantau arus keuangan organisasi UKM Unisbank Media Center (UMC). Sistem ini memfasilitasi pencatatan pembayaran uang kas rutin anggota serta rekapitulasi dana masuk dan dana keluar dari setiap kegiatan maupun operasional UMC secara transparan, akuntabel, dan terstruktur.
+Aplikasi web manajemen keuangan modern (*Dark Glassmorphism UI*) dengan standar keamanan ketat untuk mengelola, memantau, dan mengaudit arus keuangan **UKM Unisbank Media Center (UMC)**. Dirancang modular agar mudah dirawat, responsif di desktop maupun HP, serta dilengkapi analitik visual, kontrol anggaran, proyeksi kas, dan pipeline CI/CD otomatis.
+
+Lihat riwayat lengkap perubahan pada **[`CHANGELOG.md`](CHANGELOG.md)**.
 
 ## Anggota Kelompok
 
@@ -25,51 +33,65 @@ Aplikasi berbasis web dengan keamanan ketat dan antarmuka modern (*Dark Glassmor
 | 2 | Imam Pandu Samputa | 23.01.53.0025 | [github.com/imampandu](https://github.com/imampandu) | Collaborator |
 | 3 | Putri Della Jasiska | 23.01.53.0011 | [github.com/putridellajasiska07](https://github.com/putridellajasiska07) | Collaborator |
 
-## Tujuan Project
-Menyelesaikan permasalahan pencatatan keuangan UKM UMC yang sebelumnya masih dilakukan secara manual atau tersebar di berbagai spreadsheet, sehingga:
-- Mempermudah **Bendahara** dalam melacak status pembayaran uang kas per anggota serta mencatat arus kas masuk/keluar secara aman.
-- Mempermudah **Ketua UKM** dalam memantau kondisi saldo, memverifikasi riwayat transaksi, dan mengaudit laporan keuangan secara *real-time*.
-- Menerapkan standar keamanan aplikasi web modern (proteksi SQL Injection, CSRF, XSS, Session Hijacking, dan Brute-Force Login).
+---
 
-## Fitur Utama & Keamanan
-1. **Autentikasi Keamanan Tinggi:**
-   - Password hashing menggunakan algoritma **Bcrypt** (`password_hash`) & fitur *Show/Hide Password* (ikon mata).
-   - Proteksi **Brute-Force / Rate Limiting** (kunci otomatis 15 menit setelah 5x gagal login).
-   - Regenerasi Session ID otomatis (`session_regenerate_id`), timeout sesi 30 menit, & proteksi **CSRF Token**.
-2. **Role-Based Access Control (RBAC):** Pembagian hak akses ketat antara **Bendahara** dan **Ketua UKM**.
-3. **Custom Interactive Modal Pop-Up & Toast Notification:** Seluruh aksi tambah data, edit data, lihat detail lengkap, konfirmasi hapus, dan keluar sistem menggunakan pop-up modal kustom bawaan web (tanpa *alert/confirm* bawaan browser).
-4. **Pencarian, Filter Multi-Kriteria & Full Data View:** Pencarian instan berdasarkan nama/NIM/kategori, filter per bulan dan jenis arus kas, serta opsi menampilkan seluruh baris data.
-5. **Export Laporan Excel/CSV & Backup Database SQL:** Unduh rekapitulasi keuangan dalam format `.csv` (kompatibel penuh dengan Microsoft Excel) dan fitur pencadangan database `.sql` sekali klik.
+## Fitur Utama (`v1.0.0`)
+1. **Autentikasi, RBAC & Keamanan Ketat:**
+   - Password hashing **Bcrypt** (`password_hash`), *Show/Hide Password* eksternal bebas inline JS, serta **Ganti Password Mandiri** dengan indikator kekuatan password & rotasi sesi/CSRF otomatis.
+   - Proteksi **Brute-Force** (lockout otomatis 15 menit setelah 5x gagal login), auto-timeout sesi 30 menit, validasi **CSRF Token**, **CSP ketat tanpa inline `<script>`**, serta proteksi **HTTP 403** di Apache & `.htaccess` untuk seluruh direktori internal.
+   - Pembagian hak akses **RBAC** ketat antara **Bendahara** dan **Ketua UKM** (12 aksi mutasi terkunci `HTTP 403` bagi Ketua).
+2. **Audit Log Aktivitas (*Append-Only*):**
+   - Mencatat setiap login, logout, lockout, pergantian password, CRUD kas/transaksi/anggota/anggaran, export CSV, cetak laporan PDF, dan backup SQL secara otomatis lengkap dengan alamat IP dan filter pencarian.
+3. **Anti-Duplikasi Kas, Rekap Bulanan & Master Data Anggota:**
+   - Kunci unik `(nim_anggota, bulan_tagihan)` mencegah pembayaran ganda; **Rekap Kas Bulanan** 12 bulan interaktif; serta **Master Data Anggota UMC** yang terhubung ke dropdown pilih cepat pada form Tambah Kas.
+4. **Filter Rentang Tanggal, Sorting, Pagination & Active Filter Chips:**
+   - Pencarian instan, filter bulan/arus/rentang tanggal (*auto-swap* jika terbalik), sorting berbasis *whitelist* anti-SQLi, pagination server-side, dan **Active Filter Chips** dengan tombol hapus filter satuan.
+5. **Upgrade Export Excel/CSV & Laporan Resmi A4 Siap Cetak / PDF:**
+   - Export CSV terfilter atau penuh (dengan blok **Ringkasan Keuangan Periode**, metadata filter, & sanitasi anti CSV Formula Injection) + Export Master Anggota.
+   - Halaman cetak resmi **`src/laporan_cetak.php`** dengan kop **UKM UMC**, nomor dokumen otomatis (`UMC/KEU/...`), CSS `@media print` A4, dan blok pengesahan Ketua & Bendahara.
+6. **Dashboard Analitik Visual (Chart.js Suite):**
+   - Grafik **Arus Kas Bulanan** (switcher **Bar/Line**) dan **Doughnut Distribusi Pengeluaran per Kategori** yang mengikuti filter periode aktif serta panel dapat diringkas (*collapse*).
+7. **Sistem Anggaran (Budgeting) & Alert Limit:**
+   - Penetapan pagu pengeluaran per kategori per bulan dengan progress bar realisasi dan peringatan otomatis (**Kuning ≥80%**, **Merah >100%**).
+8. **Smart Finance Insight (Proyeksi Saldo & Deteksi Anomali):**
+   - Proyeksi saldo bulan depan berbasis *Weighted Moving Average*, estimasi *burn rate* & *runway* kas, serta deteksi outlier pengeluaran otomatis (Z-score & rasio *leave-one-out*) dengan badge **Perlu Review** di tabel transaksi.
+9. **UX Mobile-First & Smart Currency Input:**
+   - Preview format Rupiah real-time (`Format: Rp ...`) + tombol nominal cepat (`10k`, `15k`, `20k`, dst.) dan navbar responsif dengan menu hamburger collapse.
 
-## Technology Stack
-- **Backend:** PHP 8.3 (Native dengan PDO Prepared Statements)
-- **Frontend:** HTML5, CSS3, Bootstrap 5.3, Bootstrap Icons, Plus Jakarta Sans Font
-- **Database:** MySQL 8.0 / MariaDB
-- **Security Standards:** PDO Parameter Binding, CSRF Token Validation & Rotation, XSS Output Escaping, CSV Formula Sanitization, Bcrypt Hashing, HTTP Security Headers (CSP, X-Frame-Options, Permissions-Policy), Environment-based Secrets (`.env`)
-- **Version Control & Collaboration:** Git & GitHub
-- **DevOps & CI/CD:** Docker, Docker Compose, GitHub Actions (CI/CD + GHCR)
+---
 
-## Konfigurasi Environment (`.env`)
-Kredensial database tidak lagi disimpan langsung di source code. Salin file template sebelum menjalankan aplikasi:
-
-```bash
-cp .env.example .env
+## Arsitektur Modular
+```text
+├── .github/workflows/ci-cd.yml     # Pipeline CI/CD (Lint, Strict Unit Test, Trivy Scan, Migration Test, E2E, GHCR)
+├── docker/                         # Hardening Apache & PHP-FPM/mod_php config
+├── docs/
+│   ├── database.sql                # Skema lengkap 6 tabel (fresh install)
+│   ├── PANDUAN_UPDATE_HOSTING.md   # Panduan update aman ke hosting produksi
+│   └── migrations/                 # Migrasi berurutan 001–004 & all_migrations_v1.0.0.sql
+├── src/
+│   ├── index.php, login.php, logout.php, laporan_cetak.php, health.php
+│   ├── config/                     # env.php, database.php, security.php (+ .htaccess 403)
+│   ├── includes/                   # helpers, audit, anggota, export, analytics, anggaran, insights (+ .htaccess 403)
+│   ├── partials/                   # navbar, stat_cards, rekap_kas, charts, budget_alerts, smart_insights, modals (+ .htaccess 403)
+│   └── assets/                     # CSS & JS eksternal (dashboard, charts, print_report, login)
+├── tests/
+│   ├── security_test.php           # 100+ unit & static security QA tests (strict E_ALL)
+│   ├── verify_migrations.sh        # Uji migrasi SQL 001–004 + bundel idempoten v1.0.0
+│   └── smoke_test.sh               # Pengujian E2E HTTP lengkap (RBAC, CRUD, Lockout, Export, PDF, Charts, Budgeting, Insights)
+├── Dockerfile & docker-compose.yml
+├── CHANGELOG.md & VERSION
 ```
 
-Sesuaikan nilai `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASS`, dan `MYSQL_ROOT_PASSWORD` di dalam `.env`.
-> **Catatan Keamanan:** Biarkan `ALLOW_SETUP_USERS=false` di produksi. Untuk reset password akun default, jalankan lewat CLI: `php src/setup_users.php` (atau `docker compose exec app php /var/www/html/setup_users.php`).
+---
 
-## Menjalankan dengan Docker Compose
-Pastikan Docker dan Docker Compose sudah terpasang:
-
+## Menjalankan Secara Lokal dengan Docker Compose
 ```bash
 cp .env.example .env
 docker compose up -d --build
 ```
-
 - Aplikasi web: `http://localhost:8080`
-- Healthcheck endpoint: `http://localhost:8080/health.php`
-- (Opsional) Menjalankan bersama **phpMyAdmin** di port `8081`:
+- Healthcheck endpoint: `http://localhost:8080/health.php` *(mengembalikan `"status":"ok"` dan `"version":"1.0.0"`)*
+- (Opsional) Jalankan bersama **phpMyAdmin** di port `8081`:
   ```bash
   docker compose --profile tools up -d
   ```
@@ -78,28 +100,25 @@ docker compose up -d --build
   docker compose down
   ```
 
-## Pengujian Otomatis
-```bash
-# PHP syntax lint & unit/security tests
-find src tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
-php tests/security_test.php
+## Update ke Hosting Produksi (`umcproject.web.id`)
+Untuk memperbarui instalasi yang sudah berjalan di hosting tanpa menghapus data lama, ikuti langkah lengkap di **[`docs/PANDUAN_UPDATE_HOSTING.md`](docs/PANDUAN_UPDATE_HOSTING.md)** dan jalankan skrip idempoten **[`docs/migrations/all_migrations_v1.0.0.sql`](docs/migrations/all_migrations_v1.0.0.sql)** sekali melalui phpMyAdmin.
 
-# End-to-end HTTP smoke test (saat container Docker berjalan)
+## Pengujian Otomatis & QA
+```bash
+# 1. PHP syntax lint & strict E_ALL unit/security tests
+find src tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+php -d error_reporting=E_ALL -d display_errors=1 tests/security_test.php
+
+# 2. Uji migrasi SQL berurutan (001–004) & bundel idempoten v1.0.0 (saat container DB berjalan)
+bash tests/verify_migrations.sh umc-keuangan-db
+
+# 3. End-to-end HTTP smoke test penuh (saat container Docker berjalan)
 bash tests/smoke_test.sh http://127.0.0.1:8080
 ```
 
 ## Pipeline CI/CD (GitHub Actions)
-Workflow berada di [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) dan berjalan otomatis pada setiap `push` maupun `pull_request` ke branch `main`:
-1. **PHP Lint & Security Tests:** Validasi sintaks seluruh file PHP dan menjalankan `tests/security_test.php`.
-2. **Docker Build & E2E Smoke Test:** Validasi `docker compose config`, build image, menjalankan stack app + MySQL 8.0, menunggu `/health.php`, dan menjalankan `tests/smoke_test.sh`.
-3. **Publish Docker Image (GHCR):** Pada `push` ke `main`, otomatis mempublikasikan image ke `ghcr.io/<owner>/devops-mlops-umc-keuangan`.
-4. **Deploy via SSH (Opsional):** Aktif jika variabel repository `DEPLOY_ENABLED=true` dan secret SSH (`DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_PATH`) telah dikonfigurasi.
-
-## Project Roadmap
-- [x] Membuat repository kelompok
-- [x] Membuat dokumentasi awal (`README.md`) dan struktur direktori
-- [x] Merancang skema database (`docs/database.sql`)
-- [x] Mengembangkan sistem autentikasi aman & Role-Based Access Control (Bendahara & Ketua UKM)
-- [x] Mengembangkan fitur CRUD lengkap dengan Modal Pop-up, Filter, Export Excel, dan Backup DB
-- [x] Melakukan deployment ke domain produksi (`https://umcproject.web.id/umc-keuangan`)
-- [x] Implementasi pipeline CI/CD otomatis (GitHub Actions), containerization (Docker & Docker Compose), serta hardening keamanan & `.env`
+Workflow di [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) berjalan otomatis pada setiap `push` dan `pull_request` ke `main`:
+1. **PHP Lint & Security Tests:** Validasi sintaks PHP/Bash dan eksekusi `tests/security_test.php` (strict `E_ALL`).
+2. **Trivy Container & Config Security Scan:** Pemindaian kerentanan image Docker & misconfiguration IaC/Dockerfile (`CRITICAL,HIGH`).
+3. **Docker Build, Migration Check & E2E Smoke Test:** Validasi `docker compose`, uji migrasi SQL `001`–`004` + bundel `v1.0.0`, eksekusi penuh `tests/smoke_test.sh`, dan verifikasi *zero PHP warnings/errors* pada log Apache.
+4. **Publish Docker Image (GHCR) & Optional SSH Deploy:** Publikasi otomatis image ke `ghcr.io/<owner>/devops-mlops-umc-keuangan` saat merge ke `main`.

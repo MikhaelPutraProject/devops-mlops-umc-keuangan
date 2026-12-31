@@ -12,6 +12,12 @@ $db_name = env('DB_NAME', 'db_umc_keuangan');
 $db_user = env('DB_USER', 'root');
 $db_pass = env('DB_PASS', '');
 
+$version_file = dirname(__DIR__) . '/VERSION';
+$app_version = is_file($version_file) ? trim((string)file_get_contents($version_file)) : '1.0.0';
+if ($app_version === '') {
+    $app_version = '1.0.0';
+}
+
 try {
     $dsn = "mysql:host={$db_host};port={$db_port};dbname={$db_name};charset=utf8mb4";
     $pdo = new PDO($dsn, $db_user, $db_pass, [
@@ -22,16 +28,18 @@ try {
 
     http_response_code(200);
     echo json_encode([
-        'status' => 'ok',
-        'database' => 'connected',
+        'status'    => 'ok',
+        'version'   => $app_version,
+        'database'  => 'connected',
         'timestamp' => gmdate('c'),
     ]);
 } catch (Throwable $e) {
     error_log('Healthcheck DB Error: ' . $e->getMessage());
     http_response_code(503);
     echo json_encode([
-        'status' => 'error',
-        'database' => 'disconnected',
+        'status'    => 'error',
+        'version'   => $app_version,
+        'database'  => 'disconnected',
         'timestamp' => gmdate('c'),
     ]);
 }
