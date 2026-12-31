@@ -33,6 +33,10 @@
                 </form>
             <?php endif; ?>
 
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalAnggota">
+                <i class="bi bi-people-fill me-1"></i> Anggota
+            </button>
+
             <button type="button" class="btn btn-sm btn-outline-light rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalAuditLog">
                 <i class="bi bi-journal-text me-1"></i> Audit Log
             </button>

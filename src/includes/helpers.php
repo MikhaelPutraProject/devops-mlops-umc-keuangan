@@ -2,6 +2,7 @@
 // src/includes/helpers.php
 // Fungsi helper keuangan, query dashboard, export CSV/SQL, dan handler POST
 require_once __DIR__ . '/audit.php';
+require_once __DIR__ . '/anggota.php';
 
 /**
  * Daftar bulan standar Indonesia untuk tagihan uang kas.
@@ -181,6 +182,7 @@ function get_rekap_kas_bulanan(PDO $pdo, array $list_bulan): array {
     $total_anggota_unik = (int) $pdo->query("SELECT COUNT(DISTINCT nim_anggota) FROM uang_kas")->fetchColumn();
     $rekap = build_rekap_kas_map($rows, $list_bulan);
     $rekap['total_anggota_unik'] = $total_anggota_unik;
+    $rekap['total_anggota_aktif'] = count_anggota_aktif($pdo);
 
     return $rekap;
 }
@@ -382,6 +384,11 @@ function handle_dashboard_post(PDO $pdo, int $user_id, array $list_bulan): void 
 
     if ($aksi === 'backup_sql') {
         export_backup_sql($pdo);
+    }
+
+    if (handle_anggota_post($pdo, $user_id, $actor_username, $actor_role, $aksi)) {
+        header("Location: index.php");
+        exit;
     }
 
     if ($aksi === 'tambah_kas') {
